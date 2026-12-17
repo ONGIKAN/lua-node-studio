@@ -40,16 +40,20 @@ class ProjectStore {
     await f.writeAsString(jsonEncode(graph.toJson()));
   }
 
+  /// 读取工程文件。
+  ///
+  /// - 文件不存在：返回 `null`；
+  /// - 文件存在但内容损坏（非法 JSON / 结构不符）：抛出 [FormatException]，
+  ///   由上层标记为「损坏工程」，不再静默丢弃。
   Future<NodeGraph?> load(String name) async {
-    try {
-      final f = await _file(name);
-      if (!await f.exists()) return null;
-      final raw = await f.readAsString();
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      return NodeGraph.fromJson(map);
-    } catch (_) {
-      return null;
+    final f = await _file(name);
+    if (!await f.exists()) return null;
+    final raw = await f.readAsString();
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('工程文件应当是一个 JSON 对象');
     }
+    return NodeGraph.fromJson(decoded);
   }
 
   Future<List<String>> list() async {
@@ -103,6 +107,15 @@ class ProjectStore {
     }
   }
 
+  /// 读取工程；文件损坏或不存在时返回 `null`（调用方按「打不开」处理）。
+  Future<NodeGraph?> safeLoad(String name) async {
+    try {
+      return await load(name);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 列出所有用户工程（不含 `__` 开头的内部文件），按修改时间倒序。
   Future<List<ProjectInfo>> listProjects() async {
     final dir = await _dir();
@@ -125,12 +138,19 @@ class ProjectStore {
           (metaEntry is Map && metaEntry['name'] is String)
               ? metaEntry['name'] as String
               : name;
-      final g = await load(name);
+      NodeGraph? g;
+      var corrupted = false;
+      try {
+        g = await load(name);
+      } catch (_) {
+        corrupted = true;
+      }
       infos.add(ProjectInfo(
         fileName: name,
         name: displayName,
         updatedAt: modified,
         nodeCount: g?.nodes.length ?? 0,
+        corrupted: corrupted,
       ));
     }
     infos.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -162,7 +182,12 @@ class ProjectStore {
     final target = await uniqueFileName(trimmed);
     if (target == fileName) {
       // 只是改图名
-      final g = await load(fileName);
+      NodeGraph? g;
+      try {
+        g = await load(fileName);
+      } catch (_) {
+        return null;
+      }
       if (g != null) {
         g.name = trimmed;
         await save(fileName, g);
@@ -170,7 +195,12 @@ class ProjectStore {
       await registerProject(fileName, name: trimmed);
       return fileName;
     }
-    final g = await load(fileName);
+    NodeGraph? g;
+    try {
+      g = await load(fileName);
+    } catch (_) {
+      return null;
+    }
     if (g == null) return null;
     g.name = trimmed;
     await save(target, g);
@@ -270,10 +300,14 @@ class ProjectInfo {
     required this.name,
     required this.updatedAt,
     required this.nodeCount,
+    this.corrupted = false,
   });
 
   final String fileName;
   final String name;
   final DateTime updatedAt;
   final int nodeCount;
+
+  /// 工程文件存在但内容损坏（非法 JSON / 结构不符），无法正常打开。
+  final bool corrupted;
 }

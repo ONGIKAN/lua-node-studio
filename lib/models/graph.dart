@@ -157,14 +157,32 @@ class GraphNode {
         'literals': literals,
       };
 
+  /// 防御式取值：坏数据（缺字段、类型不符）给默认值，不抛 TypeError。
+  static String _asStr(Object? v) => v == null ? '' : v.toString();
+
+  static double _asDouble(Object? v, double fallback) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v) ?? fallback;
+    return fallback;
+  }
+
+  static Map<String, String> _asStringMap(Object? v) {
+    final result = <String, String>{};
+    if (v is Map) {
+      for (final entry in v.entries) {
+        final value = entry.value;
+        result[entry.key.toString()] = value == null ? '' : value.toString();
+      }
+    }
+    return result;
+  }
+
   static GraphNode fromJson(Map<String, dynamic> j) => GraphNode(
-        id: j['id'] as String,
-        type: j['type'] as String,
-        pos: Offset((j['x'] as num).toDouble(), (j['y'] as num).toDouble()),
-        fields: Map<String, String>.from(
-            (j['fields'] as Map?)?.cast<String, String>() ?? {}),
-        literals: Map<String, String>.from(
-            (j['literals'] as Map?)?.cast<String, String>() ?? {}),
+        id: _asStr(j['id']),
+        type: _asStr(j['type']),
+        pos: Offset(_asDouble(j['x'], 0), _asDouble(j['y'], 0)),
+        fields: _asStringMap(j['fields']),
+        literals: _asStringMap(j['literals']),
       );
 }
 
@@ -202,11 +220,11 @@ class GraphLink {
       };
 
   static GraphLink fromJson(Map<String, dynamic> j) => GraphLink(
-        fromNode: j['from'] as String,
-        fromPort: j['fromPort'] as String,
-        toNode: j['to'] as String,
-        toPort: j['toPort'] as String,
-        isExec: j['exec'] as bool? ?? false,
+        fromNode: GraphNode._asStr(j['from']),
+        fromPort: GraphNode._asStr(j['fromPort']),
+        toNode: GraphNode._asStr(j['to']),
+        toPort: GraphNode._asStr(j['toPort']),
+        isExec: j['exec'] is bool ? j['exec'] as bool : false,
       );
 }
 
@@ -280,13 +298,33 @@ class NodeGraph {
         'links': links.map((l) => l.toJson()).toList(),
       };
 
-  static NodeGraph fromJson(Map<String, dynamic> j) => NodeGraph(
-        name: j['name'] as String? ?? L10n.t('未命名', 'Untitled'),
-        nodes: (j['nodes'] as List)
-            .map((e) => GraphNode.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        links: (j['links'] as List)
-            .map((e) => GraphLink.fromJson(e as Map<String, dynamic>))
-            .toList(),
-      );
+  static NodeGraph fromJson(Map<String, dynamic> j) {
+    final rawName = GraphNode._asStr(j['name']).trim();
+    final nodes = <GraphNode>[];
+    final links = <GraphLink>[];
+    final nodesJson = j['nodes'];
+    if (nodesJson is List) {
+      for (final e in nodesJson) {
+        if (e is! Map) continue;
+        final node = GraphNode.fromJson(Map<String, dynamic>.from(e));
+        // 缺 id / 类型的坏节点直接跳过，不进图。
+        if (node.id.isEmpty || node.type.isEmpty) continue;
+        nodes.add(node);
+      }
+    }
+    final linksJson = j['links'];
+    if (linksJson is List) {
+      for (final e in linksJson) {
+        if (e is! Map) continue;
+        final link = GraphLink.fromJson(Map<String, dynamic>.from(e));
+        if (link.fromNode.isEmpty || link.toNode.isEmpty) continue;
+        links.add(link);
+      }
+    }
+    return NodeGraph(
+      nodes: nodes,
+      links: links,
+      name: rawName.isEmpty ? L10n.t('未命名', 'Untitled') : rawName,
+    );
+  }
 }

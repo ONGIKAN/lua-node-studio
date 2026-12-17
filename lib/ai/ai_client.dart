@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../l10n/l10n.dart';
 import 'ai_config.dart';
 
 class AiMessage {
@@ -43,7 +44,8 @@ class HttpAiTransport implements AiTransport {
   }) async {
     final uri = Uri.tryParse(config.endpoint);
     if (uri == null || !uri.hasScheme) {
-      throw AiException('API 地址不合法：${config.baseUrl}');
+      throw AiException(L10n.t('API 地址不合法：${config.baseUrl}',
+          'Invalid API base URL: ${config.baseUrl}'));
     }
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
@@ -63,7 +65,8 @@ class HttpAiTransport implements AiTransport {
       final body = await response.transform(utf8.decoder).join();
       if (response.statusCode != 200) {
         throw AiException(
-          'API 返回 ${response.statusCode}：${_shorten(body)}',
+          L10n.t('API 返回 ${response.statusCode}：${_shorten(body)}',
+              'API returned ${response.statusCode}: ${_shorten(body)}'),
           statusCode: response.statusCode,
         );
       }
@@ -83,17 +86,20 @@ class HttpAiTransport implements AiTransport {
         }
       }
       if (content == null || content.trim().isEmpty) {
-        throw AiException('API 返回内容为空：${_shorten(body)}');
+        throw AiException(L10n.t('API 返回内容为空：${_shorten(body)}',
+            'Empty reply from API: ${_shorten(body)}'));
       }
       return content;
     } on AiException {
       rethrow;
     } on TimeoutException {
-      throw AiException('请求超时，请检查网络或 API 地址');
+      throw AiException(L10n.t('请求超时，请检查网络或 API 地址',
+          'Request timed out; check the network or API address'));
     } on SocketException catch (e) {
-      throw AiException('网络连接失败：${e.message}');
+      throw AiException(L10n.t('网络连接失败：${e.message}',
+          'Network connection failed: ${e.message}'));
     } catch (e) {
-      throw AiException('请求失败：$e');
+      throw AiException(L10n.t('请求失败：$e', 'Request failed: $e'));
     } finally {
       client.close(force: true);
     }

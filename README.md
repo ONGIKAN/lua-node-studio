@@ -2,7 +2,7 @@
 
 Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实时生成 Lua 源码，并用内置 Lua 5.3 运行时直接执行、查看输出。同一份代码支持 **Android** 与 **Windows** 双平台。
 
-官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.0 (build 10)**，Android 安装包见 [`installer/`](installer/)。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
+官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.1 (build 11)**，Android 安装包见 [`installer/`](installer/)。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
 
 ![Lua Node Studio 界面演示](docs/screenshot.jpg)
 
@@ -17,11 +17,11 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 - Node categories: flow, data, math, control, function, including **user-defined functions with parameters and return values**
 - Live Lua code generation, one-click run, output panel with stdout / errors / timing
 - JSON project save / autosave, undo / redo, automatic layout
-- 5 built-in sample graphs: 1-to-10 sum, factorial, Fibonacci, greatest common divisor, primality test
+- 8 built-in sample graphs: 1-to-10 sum, factorial, Fibonacci, greatest common divisor, primality test, modular sum, expression, arithmetic
 - Cross-platform: **Android** (APK) and **Windows** (portable x64) — downloads on the [Releases](https://github.com/ONGIKAN/lua-node-studio/releases) page
 - **Project manager as the home screen**: built-in samples, your own projects, new / import / rename / duplicate / delete — saved projects and imported JSON show up in one list
 - **AI assistant (optional)**: plug in your own OpenAI-compatible API (base URL / API key / model); describe the program in chat and the app asks the model for a node graph, validates it and opens it on the canvas — API keys stay on your device
-- Flutter / Dart, Material 3, 44 unit + golden tests
+- Flutter / Dart, Material 3, 59 unit + golden tests
 - **Bilingual UI**: switch between 中文 and English in the top-bar menu (`⋮`); the choice is remembered between launches
 - Licensed under the **Apache License 2.0**
 
@@ -52,8 +52,8 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 | 项目 | 说明 |
 | --- | --- |
-| 文件 | `installer/lua_node_studio-v1.7.0-release.apk` |
-| 版本 | 1.7.0 (versionCode 10) |
+| 文件 | `installer/lua_node_studio-v1.7.1-release.apk` |
+| 版本 | 1.7.1 (versionCode 11) |
 | 包名 | `com.luanode.lua_node_studio` |
 | 大小 | 约 53.6 MB |
 
@@ -63,8 +63,8 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 | 项目 | 说明 |
 | --- | --- |
-| 文件 | Release 资产 `lua_node_studio-v1.7.0-windows-x64.zip` |
-| 版本 | 1.7.0 |
+| 文件 | Release 资产 `lua_node_studio-v1.7.1-windows-x64.zip` |
+| 版本 | 1.7.1 |
 | 系统要求 | Windows 10 / 11 x64 |
 | 大小 | 约 12.9 MB |
 
@@ -115,6 +115,14 @@ Flutter / Dart · Material 3 · [lua_dardo_plus](https://pub.dev/packages/lua_da
 本项目使用 **Apache License 2.0**，全文见 [LICENSE](LICENSE)，第三方依赖声明见 [NOTICE](NOTICE)。欢迎 Star、提 Issue 和 PR。
 
 ## 更新日志
+
+### v1.7.1
+
+- **Golden 基线修正**：两张渲染快照在当前测试环境重新生成；测试字体加载支持 Windows / Linux 跨平台回退，消除快照漂移红灯
+- **坏数据容错**：工程图、蓝图解析、AI 配置的 `fromJson` 改为防御式取值，缺字段或类型不符时给默认值并跳过坏条目；损坏工程在项目列表中标记为「文件损坏」，不再静默丢弃
+- **AI 异常文案双语**：网络地址不合法、非 200、空回复、超时、连接失败及其余兜底错误统一走中英文双写，英文界面不再混入中文
+- **撤销栈补齐**：图名重命名纳入撤销/重做栈；无位移（或拖回原位）的拖拽不再压入空快照污染撤销栈
+- **文档对齐**：示例 8 个、节点 30 种、自动化测试 59 个，与实测一致
 
 ### v1.7.0
 

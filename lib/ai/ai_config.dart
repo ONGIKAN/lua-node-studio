@@ -48,10 +48,12 @@ class AiConfig {
         'model': model,
       };
 
+  static String _asStr(Object? v) => v == null ? '' : v.toString();
+
   static AiConfig fromJson(Map<String, dynamic> j) => AiConfig(
-        baseUrl: (j['baseUrl'] as String?) ?? empty.baseUrl,
-        apiKey: (j['apiKey'] as String?) ?? '',
-        model: (j['model'] as String?) ?? empty.model,
+        baseUrl: _asStr(j['baseUrl']).isEmpty ? empty.baseUrl : _asStr(j['baseUrl']),
+        apiKey: _asStr(j['apiKey']),
+        model: _asStr(j['model']).isEmpty ? empty.model : _asStr(j['model']),
       );
 }
 

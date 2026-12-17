@@ -8,18 +8,30 @@ import 'package:lua_node_studio/ui/editor_page.dart';
 import 'package:lua_node_studio/ui/output_panel.dart';
 
 /// 用系统字体渲染快照，方便检查中文排版（测试环境默认字体是方块）。
+///
+/// Windows 用 Deng.ttf / consola.ttf；Linux 回退到 Noto Sans CJK，
+/// 保证快照基线在不同操作系统上都能渲染出可读的中文。
 Future<void> _loadSystemFonts() async {
-  Future<void> load(String family, String path) async {
-    final f = File(path);
-    if (!f.existsSync()) return;
-    final bytes = f.readAsBytesSync();
-    final loader = FontLoader(family)
-      ..addFont(Future.value(ByteData.view(bytes.buffer)));
-    await loader.load();
+  Future<void> load(String family, List<String> paths) async {
+    for (final path in paths) {
+      final f = File(path);
+      if (!f.existsSync()) continue;
+      final bytes = f.readAsBytesSync();
+      final loader = FontLoader(family)
+        ..addFont(Future.value(ByteData.view(bytes.buffer)));
+      await loader.load();
+      return;
+    }
   }
 
-  await load('Roboto', r'C:\Windows\Fonts\Deng.ttf');
-  await load('monospace', r'C:\Windows\Fonts\consola.ttf');
+  await load('Roboto', [
+    r'C:\Windows\Fonts\Deng.ttf',
+    '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+  ]);
+  await load('monospace', [
+    r'C:\Windows\Fonts\consola.ttf',
+    '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+  ]);
 }
 
 void main() {

@@ -64,6 +64,7 @@ class GraphController extends ChangeNotifier {
   int _idSeed = 0;
   Timer? _autosave;
   bool _dragSnapshotTaken = false;
+  String? _dragSnapshotJson;
 
   // ------------------------------------------------------------- 撤销栈
 
@@ -138,12 +139,20 @@ class GraphController extends ChangeNotifier {
   void beginNodeDrag() {
     if (_dragSnapshotTaken) return;
     _dragSnapshotTaken = true;
+    _dragSnapshotJson = jsonEncode(_graph.toJson());
     pushUndo();
   }
 
   void endNodeDrag() {
     if (!_dragSnapshotTaken) return;
     _dragSnapshotTaken = false;
+    final before = _dragSnapshotJson;
+    _dragSnapshotJson = null;
+    // 位移为 0（或拖完又拖回原位）的拖拽：撤掉本次压入的空快照，
+    // 避免撤销栈里出现一份与当前状态相同的冗余条目。
+    if (before != null && before == jsonEncode(_graph.toJson())) {
+      if (_undo.isNotEmpty) _undo.removeLast();
+    }
     dirty = true;
     _scheduleAutosave();
   }
@@ -305,6 +314,8 @@ class GraphController extends ChangeNotifier {
   }
 
   void renameGraph(String name) {
+    if (_graph.name == name) return;
+    pushUndo();
     _graph.name = name;
     dirty = true;
     notifyListeners();
@@ -334,7 +345,15 @@ class GraphController extends ChangeNotifier {
   }
 
   Future<void> loadFile(String name) async {
-    final g = await store.load(name);
+    NodeGraph? g;
+    try {
+      g = await store.load(name);
+    } catch (_) {
+      statusMessage = L10n.t('工程文件损坏，无法打开',
+          'Project file is corrupted and cannot be opened');
+      notifyListeners();
+      return;
+    }
     if (g == null) return;
     currentFileName = name;
     replaceGraph(g);

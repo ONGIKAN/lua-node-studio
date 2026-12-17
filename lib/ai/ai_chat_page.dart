@@ -321,7 +321,8 @@ class _AiChatPageState extends State<AiChatPage> {
             result,
           ));
         } else {
-          _entries.add(_ChatEntry.error(result.error ?? '解析失败'));
+          _entries.add(_ChatEntry.error(
+              result.error ?? L10n.t('解析失败', 'Parsing failed')));
         }
       });
     } on AiException catch (e) {

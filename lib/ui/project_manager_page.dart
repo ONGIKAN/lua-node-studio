@@ -84,8 +84,18 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   void _openSample(int index) =>
       _open(EditorPage(initialGraph: kSamples[index].build()));
 
-  void _openProject(ProjectInfo p) =>
-      _open(EditorPage(initialFileName: p.fileName));
+  void _openProject(ProjectInfo p) {
+    if (p.corrupted) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(
+          content: Text(L10n.t('工程文件损坏，无法打开',
+              'Project file is corrupted and cannot be opened')),
+        ));
+      return;
+    }
+    _open(EditorPage(initialFileName: p.fileName));
+  }
 
   Future<void> _importJson() async {
     final result = await showDialog<_ImportResult>(
@@ -127,8 +137,17 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   }
 
   Future<void> _duplicate(ProjectInfo p) async {
-    final g = await _store.load(p.fileName);
-    if (g == null) return;
+    final g = await _store.safeLoad(p.fileName);
+    if (g == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(
+          content: Text(L10n.t('工程文件损坏，无法创建副本',
+              'Project file is corrupted; cannot duplicate')),
+        ));
+      return;
+    }
     final base = L10n.t('${p.name} 副本', '${p.name} copy');
     final copy = await _store.uniqueFileName(base);
     g.name = copy;
@@ -345,8 +364,8 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            L10n.t('17 种节点 · 自定义函数 · 内置 Lua 5.3 运行时',
-                '17 node types · user functions · built-in Lua 5.3 runtime'),
+            L10n.t('30 种节点 · 自定义函数 · 内置 Lua 5.3 运行时',
+                '30 node types · user functions · built-in Lua 5.3 runtime'),
             style: const TextStyle(fontSize: 11.5, color: Color(0xFF9A9AA4)),
           ),
           const SizedBox(height: 14),
@@ -624,10 +643,15 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  L10n.t('${p.nodeCount} 个节点 · ${_relativeTime(p.updatedAt)}',
-                      '${p.nodeCount} nodes · ${_relativeTime(p.updatedAt)}'),
-                  style: const TextStyle(
-                      fontSize: 10.5, color: Color(0xFF8A8A94)),
+                  p.corrupted
+                      ? L10n.t('文件损坏，无法打开', 'Corrupted, cannot be opened')
+                      : L10n.t('${p.nodeCount} 个节点 · ${_relativeTime(p.updatedAt)}',
+                          '${p.nodeCount} nodes · ${_relativeTime(p.updatedAt)}'),
+                  style: TextStyle(
+                      fontSize: 10.5,
+                      color: p.corrupted
+                          ? const Color(0xFFE06C6C)
+                          : const Color(0xFF8A8A94)),
                 ),
               ],
             ),

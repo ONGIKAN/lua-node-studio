@@ -1,0 +1,138 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lua_node_studio/ai/ai_client.dart';
+import 'package:lua_node_studio/ai/ai_config.dart';
+import 'package:lua_node_studio/ai/graph_blueprint.dart';
+import 'package:lua_node_studio/l10n/l10n.dart';
+import 'package:lua_node_studio/models/graph.dart';
+import 'package:lua_node_studio/state/graph_controller.dart';
+import 'package:lua_node_studio/storage/project_store.dart';
+
+void main() {
+  setUp(() => L10n.setLanguage(AppLanguage.zh));
+  tearDown(() => L10n.setLanguage(AppLanguage.zh));
+
+  group('C-03 坏数据容错', () {
+    test('NodeGraph.fromJson 缺字段/类型错乱不抛异常并兜底', () {
+      final g = NodeGraph.fromJson({
+        'name': 12345,
+        'nodes': [
+          {'id': 'n1', 'type': 'start', 'x': '60', 'y': 120},
+          'not-a-map',
+          {'type': 'assign', 'fields': 'oops'},
+        ],
+        'links': 'not-a-list',
+      });
+      // 非 Map 条目、缺 id 的坏节点被跳过；合法节点保留。
+      expect(g.nodes.length, 1);
+      expect(g.nodes.first.id, 'n1');
+      expect(g.nodes.first.pos, const Offset(60, 120));
+      expect(g.links, isEmpty);
+      // 数字 name 安全转成字符串。
+      expect(g.name, '12345');
+    });
+
+    test('GraphNode/GraphLink 遇到坏类型给默认值', () {
+      final n = GraphNode.fromJson(
+          {'id': 'x', 'type': 7, 'x': null, 'y': null});
+      expect(n.type, '7');
+      expect(n.pos, Offset.zero);
+
+      final l = GraphLink.fromJson({
+        'from': 1,
+        'fromPort': true,
+        'to': null,
+        'exec': 'yes',
+      });
+      expect(l.fromNode, '1');
+      expect(l.fromPort, 'true');
+      expect(l.isExecFlow, isFalse);
+    });
+
+    test('蓝图 name 为数字/布尔时不崩', () {
+      const raw = '{"name": 42, "nodes": ['
+          '{"id": "n1", "type": "start", "x": 10, "y": 20}'
+          '], "links": []}';
+      final r = GraphBlueprint.parse(raw);
+      expect(r.ok, isTrue);
+      expect(r.graph!.name, '42');
+    });
+
+    test('AiConfig.fromJson 非字符串兜底', () {
+      final c = AiConfig.fromJson(
+          {'baseUrl': 9, 'apiKey': true, 'model': null});
+      expect(c.baseUrl, '9');
+      expect(c.apiKey, 'true');
+      expect(c.model, AiConfig.empty.model);
+    });
+
+    test('工程存储：不存在返回 null，损坏 JSON 抛 FormatException', () async {
+      final dir = Directory.systemTemp.createTempSync('robust_store_');
+      final store = ProjectStore(directory: dir);
+      expect(await store.load('missing'), isNull);
+
+      final f = File('${dir.path}/broken.json');
+      await f.writeAsString('{这不是合法 JSON');
+      await expectLater(
+          store.load('broken'), throwsA(isA<FormatException>()));
+      dir.deleteSync(recursive: true);
+    });
+  });
+
+  group('C-01 撤销栈补齐', () {
+    test('重命名进撤销栈，undo 能改回原名', () {
+      final c = GraphController();
+      final original = c.graph.name;
+      c.renameGraph('新名字');
+      expect(c.graph.name, '新名字');
+      expect(c.canUndo, isTrue);
+
+      c.undo();
+      expect(c.graph.name, original);
+      c.dispose();
+    });
+
+    test('无位移拖拽不压入空快照', () {
+      final c = GraphController();
+      final nodeCount = c.graph.nodes.length;
+      c.beginNodeDrag();
+      c.endNodeDrag();
+      expect(c.canUndo, isFalse);
+      expect(c.graph.nodes.length, nodeCount);
+      c.dispose();
+    });
+
+    test('真实位移拖拽压一条快照，undo 回到原位置', () {
+      final c = GraphController();
+      final node = c.graph.nodes.first;
+      final origin = node.pos;
+
+      c.beginNodeDrag();
+      c.moveNode(node.id, const Offset(50, 30));
+      c.endNodeDrag();
+      expect(c.canUndo, isTrue);
+
+      c.undo();
+      expect(c.graph.byId(node.id)!.pos, origin);
+      c.dispose();
+    });
+  });
+
+  group('C-08 AI 异常文案双语', () {
+    test('英文环境兜底串取英文', () {
+      L10n.setLanguage(AppLanguage.en);
+      expect(L10n.t('解析失败', 'Parsing failed'), 'Parsing failed');
+    });
+
+    test('AiException 保留消息文本与状态码', () {
+      final e = AiException(
+        L10n.t('请求失败：x', 'Request failed: x'),
+        statusCode: 500,
+      );
+      expect(e.statusCode, 500);
+      expect(e.message, contains('x'));
+      expect(e.toString(), e.message);
+    });
+  });
+}

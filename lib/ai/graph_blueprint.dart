@@ -133,7 +133,7 @@ Coordinates start at (60,100): columns left to right, 340 apart; 180 apart verti
       return BlueprintResult(
           error: L10n.t('AI 没有生成任何节点', 'The AI produced no nodes'));
     }
-    final graphName = (decoded['name'] as String?)?.trim();
+    final graphName = _asString(decoded['name'])?.trim();
     final graph = NodeGraph(name: name.trim().isNotEmpty ? name.trim() : (graphName ?? ''));
 
     final usedIds = <String>{};
