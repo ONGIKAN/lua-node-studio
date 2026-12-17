@@ -2,7 +2,7 @@
 
 Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实时生成 Lua 源码，并用内置 Lua 5.3 运行时直接执行、查看输出。同一份代码支持 **Android** 与 **Windows** 双平台。
 
-官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.1 (build 11)**，Android 安装包见 [`installer/`](installer/)。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
+官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.1 (build 11)**；`installer/` 内现存上一版 v1.7.0 的安装包，v1.7.1 需按下方构建说明自行打包。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
 
 ![Lua Node Studio 界面演示](docs/screenshot.jpg)
 
@@ -46,27 +46,27 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 ## 下载与安装
 
-两个平台的产物都发布在 [Releases](https://github.com/ONGIKAN/lua-node-studio/releases)；也可以在[官网](https://ongikan.github.io/lua-node-studio/)直接下载；仓库内也附带了最新 Android 安装包。
+两个平台的产物都发布在 [Releases](https://github.com/ONGIKAN/lua-node-studio/releases)；也可以在[官网](https://ongikan.github.io/lua-node-studio/)直接下载；仓库内 `installer/` 现存上一版 v1.7.0 的 Android 安装包，v1.7.1 安装包需按下方构建说明自行打包。
 
 ### Android
 
 | 项目 | 说明 |
 | --- | --- |
-| 文件 | `installer/lua_node_studio-v1.7.1-release.apk` |
+| 产物命名 | `installer/lua_node_studio-v1.7.1-release.apk`（命名规则，构建后产出；本轮未打包该文件） |
 | 版本 | 1.7.1 (versionCode 11) |
 | 包名 | `com.luanode.lua_node_studio` |
-| 大小 | 约 53.6 MB |
+| 现存包 | `installer/lua_node_studio-v1.7.0-release.apk`，约 53.6 MB（上一版） |
 
-下载后允许“安装未知应用”即可安装。
+按下方「本地开发」的 `flutter build apk --release` 打包；安装时允许“安装未知应用”即可。
 
 ### Windows（桌面版）
 
 | 项目 | 说明 |
 | --- | --- |
-| 文件 | Release 资产 `lua_node_studio-v1.7.1-windows-x64.zip` |
+| 产物命名 | Release 资产 `lua_node_studio-v1.7.1-windows-x64.zip`（命名规则，构建后产出；本轮未打包该文件，`installer/` 内也没有此 zip） |
 | 版本 | 1.7.1 |
 | 系统要求 | Windows 10 / 11 x64 |
-| 大小 | 约 12.9 MB |
+| 打包方式 | 按下方「本地开发」的 `flutter build windows --release` 自行产出 |
 
 解压后双击 `lua_node_studio.exe` 即可运行；`data/` 目录与 dll 需要和 exe 保持在同一个文件夹里。
 
@@ -103,7 +103,7 @@ windows/             Windows 桌面平台工程
 assets/             应用图标等资源
 test/                单元与 Golden 测试（含项目管理页测试）
 LICENSE / NOTICE     Apache-2.0 许可证与第三方声明
-installer/           Android 安装包（APK）
+installer/           历史 Android 安装包（APK，随版本构建产出）
 ```
 
 ## 技术栈
