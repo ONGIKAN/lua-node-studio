@@ -12,6 +12,9 @@
 <meta property="og:image" content="https://ongikan.github.io/lua-node-studio/assets/og.png" />
 <meta property="og:url" content="https://ongikan.github.io/lua-node-studio/" />
 <meta name="twitter:card" content="summary_large_image" />
+<link rel="preconnect" href="https://cdn-font.hyperos.mi.com" crossorigin />
+<link rel="preconnect" href="https://cdn-file.hyperos.mi.com" crossorigin />
+<link rel="stylesheet" href="https://cdn-font.hyperos.mi.com/font/css?family=MiSans_VF:VF:Chinese_Simplify,Latin&display=swap" />
 <link rel="icon" type="image/png" href="assets/icon.png" />
 <link rel="apple-touch-icon" href="assets/icon.png" />
 <link rel="stylesheet" href="style.css" />
@@ -54,11 +57,11 @@
         还能接入你自己的 AI 模型，用一句话生成节点图。
       </p>
       <div class="cta">
-        <a class="btn primary" id="heroApk" href="https://github.com/ONGIKAN/lua-node-studio/releases/latest">
+        <a class="btn primary" id="heroApk" href="https://github.com/ONGIKAN/lua-node-studio/releases">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3v11.2l3.6-3.6L17 12l-5 5-5-5 1.4-1.4L12 14.2V3h0Z"/><path fill="currentColor" d="M5 19h14v2H5z"/></svg>
           <span data-i18n="ctaAndroid">下载 Android 版</span>
         </a>
-        <a class="btn" id="heroWin" href="https://github.com/ONGIKAN/lua-node-studio/releases/latest">
+        <a class="btn" id="heroWin" href="https://github.com/ONGIKAN/lua-node-studio/releases">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.4v7.1H3V5.5Zm8.5-1.2L21 3v8.5h-9.5V4.3ZM3 12.5h7.5v7.1L3 18.5v-6Zm8.5 0H21V21l-9.5-1.3v-7.2Z"/></svg>
           <span data-i18n="ctaWindows">Windows 便携版</span>
         </a>
@@ -213,7 +216,7 @@
           <div><h3>Android</h3><span class="dl-meta" data-i18n="dlAndroidMeta">APK · 最新版本 · 约 53 MB</span></div>
         </div>
         <p data-i18n="dlAndroidP">适用于 Android 6.0 及以上（minSdk 24）。下载后允许「安装未知应用」即可安装。</p>
-        <a class="btn primary block" href="https://github.com/ONGIKAN/lua-node-studio/releases/latest"><span data-i18n="dlAndroidBtn">下载 APK</span></a>
+        <a class="btn primary block" href="https://github.com/ONGIKAN/lua-node-studio/releases"><span data-i18n="dlAndroidBtn">下载 APK</span></a>
         <p class="tiny" data-i18n="dlAndroidTiny">已修复旧版 release 包缺少网络权限的问题，接入 AI 接口请使用最新版本。</p>
       </article>
       <article class="card download">
@@ -222,10 +225,11 @@
           <div><h3 data-i18n="winTitle">Windows（便携版）</h3><span class="dl-meta" data-i18n="dlWinMeta">zip · 最新版本 · 约 13 MB · Windows 10/11 x64</span></div>
         </div>
         <p data-i18n="dlWinP">解压后直接双击 lua_node_studio.exe，无需安装；data/ 目录与 dll 需和 exe 放在一起。</p>
-        <a class="btn block" href="https://github.com/ONGIKAN/lua-node-studio/releases/latest"><span data-i18n="dlWinBtn">下载便携版</span></a>
+        <a class="btn block" href="https://github.com/ONGIKAN/lua-node-studio/releases"><span data-i18n="dlWinBtn">下载便携版</span></a>
         <p class="tiny" data-i18n="dlWinTiny">首次打开 Windows 应用时若出现 SmartScreen 提示，选择「更多信息 → 仍要运行」即可。</p>
       </article>
     </div>
+    <p class="tiny dl-note" data-i18n="dlVersionNote">v1.7.1 为源码级更新，Android APK 与 Windows 便携版目前仍为 v1.7.0 构建，新版安装包随后补上。</p>
     <p class="download-all"><a href="https://github.com/ONGIKAN/lua-node-studio/releases" target="_blank" rel="noopener"><span data-i18n="dlAll">查看全部版本与更新日志</span> →</a></p>
   </section>
 
@@ -290,6 +294,7 @@
   <div class="footer-bottom">
     <span>© 2026 ONGIKAN · Lua Node Studio</span>
     <span data-i18n="footLicense">基于 Apache License 2.0 开源</span>
+    <span data-i18n="footFont">本站使用 MiSans 字体（小米，免费商用）</span>
     <a href="#top" class="to-top" data-i18n="footTop">回到顶部 ↑</a>
   </div>
 </footer>

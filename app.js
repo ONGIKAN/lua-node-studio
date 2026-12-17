@@ -70,11 +70,12 @@
     dlEyebrow: "下载",
     dlTitle: "开源免费，直接下载使用",
     dlLead: "下载按钮始终指向最新版本。所有历史版本与校验信息都在 GitHub Releases。",
-    dlAndroidMeta: "APK · v1.7.1 · 约 53 MB",
+    dlAndroidMeta: "APK · 约 53 MB",
+    dlVersionNote: "v1.7.1 为源码级更新，Android APK 与 Windows 便携版目前仍为 v1.7.0 构建，新版安装包随后补上。",
     dlAndroidP: "适用于 Android 6.0 及以上（minSdk 24）。下载后允许「安装未知应用」即可安装。",
     dlAndroidBtn: "下载 APK",
     dlAndroidTiny: "已修复旧版 release 包缺少网络权限的问题，接入 AI 接口请使用最新版本。",
-    dlWinMeta: "zip · v1.7.1 · 约 13 MB · Windows 10/11 x64",
+    dlWinMeta: "zip · 约 13 MB · Windows 10/11 x64",
     winTitle: "Windows（便携版）",
     dlWinP: "解压后直接双击 lua_node_studio.exe，无需安装；data/ 目录与 dll 需和 exe 放在一起。",
     dlWinBtn: "下载便携版",
@@ -110,6 +111,7 @@
     footDocs: "文档与协议",
     footChangelog: "更新日志",
     footLicense: "基于 Apache License 2.0 开源",
+    footFont: "本站使用 MiSans 字体（小米，免费商用）",
     footTop: "回到顶部 ↑"
   };
 
@@ -181,11 +183,12 @@
     dlEyebrow: "Download",
     dlTitle: "Free and open source — grab it",
     dlLead: "Download buttons always point to the latest release. All versions and checksums live on GitHub Releases.",
-    dlAndroidMeta: "APK · v1.7.1 · ~53 MB",
+    dlAndroidMeta: "APK · ~53 MB",
+    dlVersionNote: "v1.7.1 is a source-level update; the Android APK and Windows portable build are still the v1.7.0 artifacts for now — refreshed packages will follow.",
     dlAndroidP: "Works on Android 6.0+ (minSdk 24). Allow installing unknown apps when prompted.",
     dlAndroidBtn: "Download APK",
     dlAndroidTiny: "Use the latest release; older builds may lack the network permission required by the AI feature.",
-    dlWinMeta: "zip · v1.7.1 · ~13 MB · Windows 10/11 x64",
+    dlWinMeta: "zip · ~13 MB · Windows 10/11 x64",
     winTitle: "Windows (portable)",
     dlWinP: "Unzip and double-click lua_node_studio.exe — no installer. Keep data/ and the dlls next to the exe.",
     dlWinBtn: "Download portable",
@@ -221,6 +224,7 @@
     footDocs: "Docs & license",
     footChangelog: "Changelog",
     footLicense: "Open source under Apache License 2.0",
+    footFont: "This site uses the MiSans typeface (Xiaomi, free for commercial use).",
     footTop: "Back to top ↑"
   };
 
