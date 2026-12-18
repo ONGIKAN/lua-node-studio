@@ -4,10 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lua_node_studio/ai/ai_client.dart';
 import 'package:lua_node_studio/ai/ai_config.dart';
 import 'package:lua_node_studio/ai/graph_blueprint.dart';
+import 'package:lua_node_studio/engine/lua_engine.dart';
 import 'package:lua_node_studio/l10n/l10n.dart';
 import 'package:lua_node_studio/models/graph.dart';
 import 'package:lua_node_studio/state/graph_controller.dart';
 import 'package:lua_node_studio/storage/project_store.dart';
+
+class _ThrowingEngine implements LuaEngine {
+  int runs = 0;
+
+  @override
+  String get name => 'throwing';
+
+  @override
+  String get version => '0';
+
+  @override
+  Future<LuaRunResult> run(String code,
+      {Duration timeout = const Duration(seconds: 8)}) async {
+    runs++;
+    throw Exception('boom');
+  }
+}
+
+class _FailingStore extends ProjectStore {
+  @override
+  Future<void> save(String name, NodeGraph graph) =>
+      throw const FileSystemException('disk full');
+}
 
 void main() {
   setUp(() => L10n.setLanguage(AppLanguage.zh));
@@ -133,6 +157,68 @@ void main() {
       expect(e.statusCode, 500);
       expect(e.message, contains('x'));
       expect(e.toString(), e.message);
+    });
+  });
+
+  // ------------------------------------------------------------- P3-01
+
+  group('P3-01 运行入口兜底引擎异常', () {
+    test('引擎抛异常后 running 复位、失败写入结果且状态可见', () async {
+      final engine = _ThrowingEngine();
+      final c = GraphController(engine: engine);
+
+      await c.run();
+
+      expect(engine.runs, 1);
+      expect(c.running, isFalse);
+      expect(c.lastRun, isNotNull);
+      expect(c.lastRun!.success, isFalse);
+      expect(c.lastRun!.error, isNotNull);
+      expect(c.lastRun!.error, contains('boom'));
+      expect(c.statusMessage, L10n.t('运行出错', 'Runtime error'));
+      c.dispose();
+    });
+  });
+
+  // ------------------------------------------------------------- P3-02
+
+  group('P3-02 另存失败提示与重名避让', () {
+    test('另存重名自动避让，不覆盖已有工程文件', () async {
+      final dir = Directory.systemTemp.createTempSync('saveas_');
+      final store = ProjectStore(directory: dir);
+      final c = GraphController(store: store);
+
+      final firstOk = await c.saveAs('demo');
+      expect(firstOk, isTrue);
+      expect(c.currentFileName, 'demo');
+      final first = await store.load('demo');
+      expect(first, isNotNull);
+
+      // 同名再次另存：落到 demo-2，原 demo 内容保持不变。
+      final secondOk = await c.saveAs('demo');
+      expect(secondOk, isTrue);
+      expect(c.currentFileName, 'demo-2');
+      final second = await store.load('demo-2');
+      expect(second, isNotNull);
+      final unchanged = await store.load('demo');
+      expect(unchanged!.toJson(), first!.toJson());
+
+      dir.deleteSync(recursive: true);
+      c.dispose();
+    });
+
+    test('落盘失败时不清 dirty、不记文件名并给出失败提示', () async {
+      final c = GraphController(store: _FailingStore());
+      c.dirty = true;
+
+      final ok = await c.saveAs('demo');
+
+      expect(ok, isFalse);
+      expect(c.dirty, isTrue);
+      expect(c.currentFileName, isNull);
+      expect(c.statusMessage,
+          L10n.t('保存失败，请重试', 'Save failed; please retry'));
+      c.dispose();
     });
   });
 }

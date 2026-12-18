@@ -53,8 +53,7 @@ void main() {
     expect(kSamples[4].displayDescription, contains('97'));
   });
 
-  test('引擎版本说明跟随语言', () {
-    expect(L10n.isEnglish, isFalse);
+  test('引擎版本说明跟随语言', () {    expect(L10n.isEnglish, isFalse);
     expect(L10n.t('Lua 5.3 (纯 Dart)', 'Lua 5.3 (pure Dart)'),
         'Lua 5.3 (纯 Dart)');
     L10n.setLanguage(AppLanguage.en);
@@ -116,6 +115,12 @@ void main() {
       if (find.textContaining('55').evaluate().isNotEmpty) break;
     }
     expect(find.textContaining('55'), findsWidgets);
+  });
+
+  test('m_sum 模块副标题中英双语', () {
+    expect(NodeRegistry.of('m_sum').subtitle, '1..n 求和');
+    L10n.setLanguage(AppLanguage.en);
+    expect(NodeRegistry.of('m_sum').subtitle, 'sum 1..n');
   });
 
   test('语言持久化失败时静默降级', () async {

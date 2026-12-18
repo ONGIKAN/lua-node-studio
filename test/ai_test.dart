@@ -28,8 +28,23 @@ class _FakeTransport implements AiTransport {
   }
 }
 
-const _validBlueprint = '''
-好的，给你生成这个程序：
+class _FlakyTransport implements AiTransport {
+  int calls = 0;
+  List<AiMessage>? lastMessages;
+
+  @override
+  Future<String> complete(
+    AiConfig config,
+    List<AiMessage> messages, {
+    Duration timeout = const Duration(seconds: 90),
+  }) async {
+    calls++;
+    lastMessages = messages;
+    throw AiException('boom');
+  }
+}
+
+const _validBlueprint = '''好的，给你生成这个程序：
 ```json
 {
   "name": "1 到 10 求和",
@@ -243,6 +258,48 @@ void main() {
     final files = await tester.runAsync(() => store.listProjects());
     expect(files, isNotNull);
     expect(files!.length, 1);
+    dir.deleteSync(recursive: true);
+  });
+
+  testWidgets('AI 请求失败气泡提供重试入口，点击后再次发起请求', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('ai_retry_');
+    final store = ProjectStore(directory: dir);
+    const cfg = AiConfig(
+        baseUrl: 'https://api.test/v1', apiKey: 'k', model: 'm');
+    final transport = _FlakyTransport();
+
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: AiChatPage(store: store, initialConfig: cfg, transport: transport),
+    ));
+    await tester.pump();
+
+    await tester.enterText(
+        find.byKey(const ValueKey('ai-input')), '写一个求和');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('ai-send')));
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(transport.calls, 1);
+    expect(find.byKey(const ValueKey('ai-retry')), findsOneWidget);
+    expect(find.textContaining('AI 请求失败'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('ai-retry')));
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(transport.calls, 2);
+    expect(transport.lastMessages!.map((m) => m.content),
+        contains('写一个求和'));
     dir.deleteSync(recursive: true);
   });
 

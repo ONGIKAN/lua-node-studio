@@ -537,7 +537,7 @@ class NodeRegistry {
       'm_sum': NodeSpec(
         type: 'm_sum',
         title: t('求和模块', 'Sum module'),
-        subtitle: '1..n 求和',
+        subtitle: t('1..n 求和', 'sum 1..n'),
         category: NodeCategory.module,
         inputs: [PortSpec('n', 'N', PortType.any, defaultLiteral: '100')],
         outputs: [PortSpec('result', t('结果', 'result'), PortType.any)],

@@ -163,8 +163,7 @@ void main() {
     expect(run.output.trim(), 'sqrt(9) = 3.0');
   });
 
-  test('表达式节点替换 a/b/c 占位符', () async {
-    final b = SampleBuilder('表达式测试');
+  test('表达式节点替换 a/b/c 占位符', () async {    final b = SampleBuilder('表达式测试');
     b.node('start', 'start', 0, 0);
     b.node('num2', 'number', 0, 200, fields: {'value': '2'});
     b.node('num3', 'number', 0, 350, fields: {'value': '3'});
@@ -181,5 +180,33 @@ void main() {
     final run = await const DartLuaEngine().run(result.code);
     expect(run.success, isTrue, reason: run.error ?? '');
     expect(run.output.trim(), '16');
+  });
+
+  // ------------------------------------------------------------- P3-03
+
+  NodeGraph numberPrintGraph(String nodeId, String value) {
+    final g = NodeGraph(name: 'number node');
+    g.nodes.add(GraphNode(id: 's', type: 'start', pos: Offset.zero));
+    g.nodes.add(GraphNode(
+        id: nodeId, type: 'number', pos: Offset.zero, fields: {'value': value}));
+    g.nodes.add(GraphNode(id: 'p', type: 'print', pos: Offset.zero));
+    g.links.add(GraphLink(
+        fromNode: 's', fromPort: 'out', toNode: 'p', toPort: 'in', isExec: true));
+    g.links.add(GraphLink(
+        fromNode: nodeId, fromPort: 'value', toNode: 'p', toPort: 'value'));
+    return g;
+  }
+
+  test('数字节点拦截 NaN / Infinity，有限值原样保留', () {
+    for (final v in ['nan', 'inf', '1e999']) {
+      final result = LuaGenerator(numberPrintGraph('n', v)).generate();
+      expect(result.code, contains('0'), reason: '值 $v 应回退为 0');
+      expect(result.warnings, isNotEmpty, reason: '值 $v 应记警告');
+    }
+    for (final v in ['-3.5', '0', '42']) {
+      final result = LuaGenerator(numberPrintGraph('n', v)).generate();
+      expect(result.code, contains(v), reason: '有限值 $v 应原样保留');
+      expect(result.warnings, isEmpty, reason: '有限值 $v 不应有警告');
+    }
   });
 }

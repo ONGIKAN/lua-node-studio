@@ -41,12 +41,14 @@ class _ChatEntry {
   _ChatEntry.user(this.text)
       : kind = _EntryKind.user,
         result = null,
-        raw = '';
+        raw = '',
+        request = null;
 
   _ChatEntry.assistant(this.text, this.raw, this.result)
-      : kind = _EntryKind.assistant;
+      : kind = _EntryKind.assistant,
+        request = null;
 
-  _ChatEntry.error(this.text)
+  _ChatEntry.error(this.text, {this.request})
       : kind = _EntryKind.error,
         result = null,
         raw = '';
@@ -55,6 +57,9 @@ class _ChatEntry {
   final String text;
   final String raw;
   final BlueprintResult? result;
+
+  /// 触发该错误的用户消息（仅内存态，不写入会话持久化）；恢复出来的旧错误气泡为 null。
+  final String? request;
 }
 
 class _AiChatPageState extends State<AiChatPage> {
@@ -275,7 +280,7 @@ class _AiChatPageState extends State<AiChatPage> {
     }
   }
 
-  Future<void> _send([String? preset]) async {
+  Future<void> _send({String? preset, bool retry = false}) async {
     if (_sending) return;
     if (!_ready) {
       // 没有配置 AI API 时不允许调用模型，先引导去完成设置。
@@ -294,7 +299,8 @@ class _AiChatPageState extends State<AiChatPage> {
     if (text.isEmpty) return;
     _input.clear();
     setState(() {
-      _entries.add(_ChatEntry.user(text));
+      // 重试不重复追加用户气泡：历史里已存在原消息，下面组消息时会去重末条。
+      if (!retry) _entries.add(_ChatEntry.user(text));
       _sending = true;
       _restored = false;
     });
@@ -322,7 +328,8 @@ class _AiChatPageState extends State<AiChatPage> {
           ));
         } else {
           _entries.add(_ChatEntry.error(
-              result.error ?? L10n.t('解析失败', 'Parsing failed')));
+              result.error ?? L10n.t('解析失败', 'Parsing failed'),
+              request: text));
         }
       });
     } on AiException catch (e) {
@@ -330,13 +337,16 @@ class _AiChatPageState extends State<AiChatPage> {
       setState(() {
         _sending = false;
         _entries.add(_ChatEntry.error(
-            L10n.t('AI 请求失败：${e.message}', 'AI request failed: ${e.message}')));
+            L10n.t('AI 请求失败：${e.message}', 'AI request failed: ${e.message}'),
+            request: text));
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _entries.add(_ChatEntry.error(L10n.t('AI 请求失败：$e', 'AI request failed: $e')));
+        _entries.add(_ChatEntry.error(
+            L10n.t('AI 请求失败：$e', 'AI request failed: $e'),
+            request: text));
       });
     }
     _schedulePersist();
@@ -643,7 +653,7 @@ class _AiChatPageState extends State<AiChatPage> {
           for (final e in _entries)
             switch (e.kind) {
               _EntryKind.user => _userBubble(e.text),
-              _EntryKind.error => _errorBubble(e.text),
+              _EntryKind.error => _errorBubble(e),
               _EntryKind.assistant => _assistantEntry(e),
             },
         if (_sending)
@@ -739,7 +749,7 @@ class _AiChatPageState extends State<AiChatPage> {
                     style: const TextStyle(fontSize: 11)),
                 backgroundColor: const Color(0xFF22222A),
                 side: const BorderSide(color: Color(0xFF34343E)),
-                onPressed: () => _send(example),
+                onPressed: () => _send(preset: example),
               ),
           ]),
         ],
@@ -768,7 +778,7 @@ class _AiChatPageState extends State<AiChatPage> {
     );
   }
 
-  Widget _errorBubble(String text) {
+  Widget _errorBubble(_ChatEntry entry) {
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
@@ -785,10 +795,25 @@ class _AiChatPageState extends State<AiChatPage> {
             const Icon(Icons.error_outline, size: 15, color: Color(0xFFE58A8A)),
             const SizedBox(width: 8),
             Flexible(
-              child: Text(text,
+              child: Text(entry.text,
                   style: const TextStyle(
                       fontSize: 12, height: 1.45, color: Color(0xFFE5A8A8))),
             ),
+            if (entry.request != null) ...[
+              const SizedBox(width: 8),
+              TextButton.icon(
+                key: const ValueKey('ai-retry'),
+                onPressed: () => _send(preset: entry.request, retry: true),
+                icon: const Icon(Icons.refresh_rounded, size: 13),
+                label: Text(L10n.t('重试', 'Retry'),
+                    style: const TextStyle(fontSize: 11.5)),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFE5A8A8),
+                  minimumSize: const Size(0, 28),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -882,7 +907,7 @@ class _AiChatPageState extends State<AiChatPage> {
                 ),
               ),
               TextButton(
-                onPressed: () => _send(L10n.t('再生成一版，换个写法',
+                onPressed: () => _send(preset: L10n.t('再生成一版，换个写法',
                     'Generate another version')),
                 child: Text(L10n.t('再来一版', 'Regenerate'),
                     style: const TextStyle(fontSize: 11.5)),

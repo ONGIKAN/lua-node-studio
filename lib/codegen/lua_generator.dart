@@ -469,9 +469,16 @@ class LuaGenerator {
   String _number(String raw) {
     final v = raw.trim();
     if (v.isEmpty) return '0';
-    if (double.tryParse(v) == null) {
+    final d = double.tryParse(v);
+    if (d == null) {
       _warnings.add(L10n.t('数字节点内容「$v」不是合法数字，已按 0 处理',
           'Number node value "$v" is not a valid number; using 0'));
+      return '0';
+    }
+    if (!d.isFinite) {
+      // NaN / Infinity（如 1e999）不是 Lua 可表示的有限值，回退 0 并记警告。
+      _warnings.add(L10n.t('数字节点内容「$v」不是有限数字，已按 0 处理',
+          'Number node value "$v" is not a finite number; using 0'));
       return '0';
     }
     return v;

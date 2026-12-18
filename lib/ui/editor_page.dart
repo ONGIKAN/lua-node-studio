@@ -296,8 +296,8 @@ class _EditorPageState extends State<EditorPage> {
         initial: c.currentFileName ?? c.graph.name,
         hint: L10n.t('文件名', 'File name'));
     if (v == null || v.trim().isEmpty) return;
-    await c.saveAs(v.trim());
-    if (!mounted) return;
+    final ok = await c.saveAs(v.trim());
+    if (!mounted || !ok) return;
     final dir = await c.store.directoryPath();
     if (!mounted) return;
     ScaffoldMessenger.of(context)

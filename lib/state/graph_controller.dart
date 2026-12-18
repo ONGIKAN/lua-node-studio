@@ -19,8 +19,9 @@ import '../storage/project_store.dart';
 ///
 /// 之前拖动节点时每帧都重算 Lua 代码并重建代码面板，手机上会明显卡顿。
 class GraphController extends ChangeNotifier {
-  GraphController({LuaEngine? engine})
-      : engine = engine ?? const DartLuaEngine() {
+  GraphController({LuaEngine? engine, ProjectStore? store})
+      : engine = engine ?? const DartLuaEngine(),
+        store = store ?? ProjectStore() {
     _graph = buildSampleGraph();
     _regenerate();
     L10n.notifier.addListener(_onLanguageChanged);
@@ -33,7 +34,7 @@ class GraphController extends ChangeNotifier {
   }
 
   final LuaEngine engine;
-  final ProjectStore store = ProjectStore();
+  final ProjectStore store;
 
   final ValueNotifier<LuaGenResult?> codeNotifier = ValueNotifier(null);
   final ValueNotifier<LuaRunResult?> runNotifier = ValueNotifier(null);
@@ -271,16 +272,29 @@ class GraphController extends ChangeNotifier {
     notifyListeners();
     final sw = Stopwatch()..start();
     final code = lastGen?.code ?? '';
-    final result = await engine.run(code);
-    sw.stop();
-    runNotifier.value = result;
-    running = false;
-    statusNotifier.value = result.success
-        ? L10n.t('运行完成 · ${sw.elapsedMilliseconds}ms',
-            'Finished · ${sw.elapsedMilliseconds}ms')
-        : (result.timedOut
-            ? L10n.t('执行超时', 'Timed out')
-            : L10n.t('运行出错', 'Runtime error'));
+    try {
+      final result = await engine.run(code);
+      sw.stop();
+      runNotifier.value = result;
+      running = false;
+      statusNotifier.value = result.success
+          ? L10n.t('运行完成 · ${sw.elapsedMilliseconds}ms',
+              'Finished · ${sw.elapsedMilliseconds}ms')
+          : (result.timedOut
+              ? L10n.t('执行超时', 'Timed out')
+              : L10n.t('运行出错', 'Runtime error'));
+    } catch (e) {
+      // 引擎抛出未捕获异常（isolate 启动失败等）：复位运行态并把失败写入结果，
+      // 避免界面卡在「运行中」且用户看不到原因。
+      sw.stop();
+      runNotifier.value = LuaRunResult(
+        success: false,
+        output: '',
+        error: L10n.t('运行失败：$e', 'Run failed: $e'),
+      );
+      running = false;
+      statusNotifier.value = L10n.t('运行出错', 'Runtime error');
+    }
     notifyListeners();
   }
 
@@ -349,17 +363,29 @@ class GraphController extends ChangeNotifier {
     });
   }
 
-  Future<void> saveAs(String name) async {
+  /// 另存工程。返回是否落盘成功；失败时不清 dirty、不记文件名，异常不外抛打断 UI。
+  Future<bool> saveAs(String name) async {
     if (_graph.name.trim().isEmpty ||
         _graph.name == L10n.t('未命名', 'Untitled')) {
       _graph.name = name;
     }
-    await store.save(name, _graph);
-    currentFileName = name;
-    dirty = false;
-    await store.registerProject(name, name: _graph.name);
-    statusMessage = L10n.t('已保存到本地：$name', 'Saved locally: $name');
+    try {
+      // 重名避让：已存在时追加 -2、-3…，不再静默覆盖旧文件。
+      final fileName = await store.uniqueFileName(name);
+      await store.save(fileName, _graph);
+      currentFileName = fileName;
+      dirty = false;
+      await store.registerProject(fileName, name: _graph.name);
+      statusMessage =
+          L10n.t('已保存到本地：$fileName', 'Saved locally: $fileName');
+    } catch (_) {
+      statusMessage =
+          L10n.t('保存失败，请重试', 'Save failed; please retry');
+      notifyListeners();
+      return false;
+    }
     notifyListeners();
+    return true;
   }
 
   Future<void> loadFile(String name) async {
