@@ -143,8 +143,38 @@ void main() {
       expect(result.warnings, isNotEmpty);
     });
 
-    test('未知类型/错误端口被忽略并记录警告', () {
+    test('节点自连被忽略并记录警告', () {
       final raw = '''
+{"name": "自连", "nodes": [
+  {"id": "n1", "type": "start", "x": 10, "y": 10},
+  {"id": "n2", "type": "print", "x": 200, "y": 10}
+], "links": [
+  {"from": "n1", "fromPort": "out", "to": "n1", "toPort": "out"},
+  {"from": "n1", "fromPort": "out", "to": "n2", "toPort": "in"}
+]}
+''';
+      final result = GraphBlueprint.parse(raw);
+      expect(result.ok, isTrue);
+      expect(result.graph!.links.every((l) => l.fromNode != l.toNode), isTrue);
+      expect(result.graph!.links.length, 1);
+      expect(result.warnings, isNotEmpty);
+    });
+
+    test('多余的开始节点被裁剪，只保留第一个', () {
+      final raw = '''
+{"name": "双开始", "nodes": [
+  {"id": "s1", "type": "start", "x": 10, "y": 10},
+  {"id": "s2", "type": "start", "x": 10, "y": 100},
+  {"id": "n3", "type": "print", "x": 300, "y": 10}
+], "links": []}
+''';
+      final result = GraphBlueprint.parse(raw);
+      expect(result.ok, isTrue);
+      expect(result.graph!.nodes.where((n) => n.type == 'start').length, 1);
+      expect(result.warnings, isNotEmpty);
+    });
+
+    test('未知类型/错误端口被忽略并记录警告', () {      final raw = '''
 {"name": "坏图", "nodes": [
   {"id": "n1", "type": "start", "x": 1, "y": 2},
   {"id": "n2", "type": "not_exist", "x": 3, "y": 4},

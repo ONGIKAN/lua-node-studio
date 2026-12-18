@@ -286,6 +286,18 @@ class NodeGraph {
     links.removeWhere((l) => l.fromNode == nodeId && l.fromPort == portId);
   }
 
+  /// 剔除悬空连线：端点节点不存在，或对端端口已不在当前 spec 上。
+  /// 只在内存层清理，不改 JSON 格式；保存时自然不再写回失效线。
+  void pruneDanglingLinks() {
+    links.removeWhere((l) {
+      final src = byId(l.fromNode);
+      final dst = byId(l.toNode);
+      if (src == null || dst == null) return true;
+      return src.spec.outputById(l.fromPort) == null ||
+          dst.spec.inputById(l.toPort) == null;
+    });
+  }
+
   NodeGraph clone() => NodeGraph(
         nodes: nodes.map((n) => n.copyWith()).toList(),
         links: links.map((l) => GraphLink.fromJson(l.toJson())).toList(),
@@ -321,10 +333,12 @@ class NodeGraph {
         links.add(link);
       }
     }
-    return NodeGraph(
+    final graph = NodeGraph(
       nodes: nodes,
       links: links,
       name: rawName.isEmpty ? L10n.t('未命名', 'Untitled') : rawName,
     );
+    graph.pruneDanglingLinks();
+    return graph;
   }
 }

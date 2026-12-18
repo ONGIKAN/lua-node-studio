@@ -169,6 +169,7 @@ class GraphController extends ChangeNotifier {
   }
 
   void deleteNode(String id) {
+    if (_graph.byId(id) == null) return;
     pushUndo();
     _graph.removeNode(id);
     if (selectedNodeId == id) selectedNodeId = null;
@@ -176,6 +177,9 @@ class GraphController extends ChangeNotifier {
   }
 
   void unlinkNode(String id) {
+    final hadLinks =
+        _graph.links.any((l) => l.fromNode == id || l.toNode == id);
+    if (!hadLinks) return;
     pushUndo();
     _graph.links
         .removeWhere((l) => l.fromNode == id || l.toNode == id);
@@ -185,14 +189,20 @@ class GraphController extends ChangeNotifier {
   void setField(String nodeId, String fieldId, String value) {
     final n = _graph.byId(nodeId);
     if (n == null) return;
+    if (n.fields[fieldId] == value) return;
     pushUndo();
     n.fields[fieldId] = value;
+    // func 参数收缩后，指向已消失 pN 端口的旧连线一并清掉，避免悬空线残留。
+    if (n.type == 'func' && fieldId == 'params') {
+      _graph.pruneDanglingLinks();
+    }
     _afterStructureChange();
   }
 
   void setLiteral(String nodeId, String portId, String value) {
     final n = _graph.byId(nodeId);
     if (n == null) return;
+    if (n.literals[portId] == value) return;
     pushUndo();
     n.literals[portId] = value;
     _afterStructureChange();
@@ -207,17 +217,25 @@ class GraphController extends ChangeNotifier {
     final inSpec = dst.spec.inputById(toPort);
     if (outSpec == null || inSpec == null) return false;
     if (outSpec.type.isExec != inSpec.type.isExec) return false;
-    pushUndo();
-    // exec 端口一对一；数据输入一对一
-    if (outSpec.type.isExec) _graph.removeLinksFrom(fromNode, fromPort);
-    _graph.removeLinksInto(toNode, toPort);
-    _graph.links.add(GraphLink(
+    // 数据端口按蓝图侧同一套兼容规则校验：any 通配，其余严格相等。
+    if (!outSpec.type.isExec &&
+        !PortTypeX.dataCompatible(outSpec.type, inSpec.type)) {
+      return false;
+    }
+    final candidate = GraphLink(
       fromNode: fromNode,
       fromPort: fromPort,
       toNode: toNode,
       toPort: toPort,
       isExec: outSpec.type.isExec,
-    ));
+    );
+    // 完全相同的连线已存在：视为无操作，不压空快照。
+    if (_graph.links.any((l) => l.sameTarget(candidate))) return true;
+    pushUndo();
+    // exec 端口一对一；数据输入一对一
+    if (outSpec.type.isExec) _graph.removeLinksFrom(fromNode, fromPort);
+    _graph.removeLinksInto(toNode, toPort);
+    _graph.links.add(candidate);
     _afterStructureChange();
     return true;
   }

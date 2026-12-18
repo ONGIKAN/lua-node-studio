@@ -8,6 +8,13 @@ enum PortType { exec, number, string, boolean, any }
 extension PortTypeX on PortType {
   bool get isExec => this == PortType.exec;
 
+  /// 数据端口类型兼容规则：任一侧为 [PortType.any] 即兼容，否则严格相等。
+  /// 与 AI 蓝图解析侧共用同一套规则，避免两处行为漂移。
+  static bool dataCompatible(PortType out, PortType input) {
+    if (out == PortType.any || input == PortType.any) return true;
+    return out == input;
+  }
+
   Color get color {
     switch (this) {
       case PortType.exec:

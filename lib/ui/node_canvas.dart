@@ -305,11 +305,7 @@ class NodeCanvasState extends State<NodeCanvas> {
       final origin = _dragOrigin;
       final target = _hover;
       if (origin != null && target != null) {
-        if (origin.isOutput) {
-          c.connect(origin.nodeId, origin.portId, target.nodeId, target.portId);
-        } else {
-          c.connect(target.nodeId, target.portId, origin.nodeId, origin.portId);
-        }
+        _tryConnect(origin, target);
       }
     } else if (_mode == _DragMode.node) {
       c.endNodeDrag();
@@ -458,21 +454,55 @@ class NodeCanvasState extends State<NodeCanvas> {
     }
     setState(() => _tapLink = null);
 
-    final ok = start.isOutput
-        ? c.connect(start.nodeId, start.portId, ref.nodeId, ref.portId)
-        : c.connect(ref.nodeId, ref.portId, start.nodeId, start.portId);
-    if (!ok) {
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(
-          content: Text(L10n.t(
-            '这两个端口接不上：要「输出 → 输入」，执行流只连执行流',
-            'These ports cannot be connected: use output → input, '
-                'and exec flow only connects to exec flow',
-          )),
-          duration: const Duration(seconds: 2),
-        ));
+    _tryConnect(start, ref);
+  }
+
+  /// 把两个端口尝试连上；失败时按原因给出可读提示（方向反了 / 执行流与数据流混连 /
+  /// 数据类型不匹配）。拖拽松手与点按两次两条入口共用这一套。
+  void _tryConnect(PortRef origin, PortRef target) {
+    final outRef = origin.isOutput ? origin : target;
+    final inRef = origin.isOutput ? target : origin;
+    final src = c.graph.byId(outRef.nodeId);
+    final dst = c.graph.byId(inRef.nodeId);
+    final outSpec = src?.spec.outputById(outRef.portId);
+    final inSpec = dst?.spec.inputById(inRef.portId);
+
+    if (outSpec == null || inSpec == null) {
+      _showConnectFailure(L10n.t(
+        '这两个端口接不上：要「输出 → 输入」',
+        'These ports cannot be connected: use output → input'));
+      return;
     }
+    if (outSpec.type.isExec != inSpec.type.isExec) {
+      _showConnectFailure(L10n.t(
+        '执行流只连执行流，数据线只连数据线',
+        'Exec flow connects only to exec flow; data ports to data ports'));
+      return;
+    }
+    if (!outSpec.type.isExec &&
+        !PortTypeX.dataCompatible(outSpec.type, inSpec.type)) {
+      _showConnectFailure(L10n.t(
+        '数据类型不匹配：${outSpec.type.label} 不能连到 ${inSpec.type.label}',
+        'Data type mismatch: ${outSpec.type.label} cannot connect to '
+            '${inSpec.type.label}'));
+      return;
+    }
+    final ok =
+        c.connect(outRef.nodeId, outRef.portId, inRef.nodeId, inRef.portId);
+    if (!ok) {
+      _showConnectFailure(L10n.t(
+        '这两个端口接不上',
+        'These ports cannot be connected'));
+    }
+  }
+
+  void _showConnectFailure(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+      ));
   }
 
   /// 点按连线模式下，所有可接的端口位置

@@ -138,6 +138,7 @@ Coordinates start at (60,100): columns left to right, 340 apart; 180 apart verti
 
     final usedIds = <String>{};
     var needsLayout = false;
+    var startSeen = false;
     for (final item in nodesJson) {
       if (graph.nodes.length >= maxNodes) {
         warnings.add(L10n.t('节点数超过 $maxNodes 个，多余部分已忽略',
@@ -160,6 +161,15 @@ Coordinates start at (60,100): columns left to right, 340 apart; 180 apart verti
         warnings.add(L10n.t('重复的节点 id：$id，已跳过',
             'Duplicate node id: $id, skipped'));
         continue;
+      }
+      // 规则要求恰好一个 start：第二个及以后的入口节点直接跳过。
+      if (type == 'start') {
+        if (startSeen) {
+          warnings.add(L10n.t('多余的开始节点：$id，已跳过',
+              'Extra Start node: $id, skipped'));
+          continue;
+        }
+        startSeen = true;
       }
       final x = _asDouble(item['x']);
       final y = _asDouble(item['y']);
@@ -202,6 +212,12 @@ Coordinates start at (60,100): columns left to right, 340 apart; 180 apart verti
         if (fromNode == null || toNode == null) {
           warnings.add(L10n.t('连线指向不存在的节点：$from → $to',
               'Link points to a missing node: $from → $to'));
+          continue;
+        }
+        // 自连会在表达式递归里绕圈，与控制器侧规则对称：显式丢弃。
+        if (from == to) {
+          warnings.add(L10n.t('节点自连已忽略：$from.$fromPort → $to.$toPort',
+              'Self-loop ignored: $from.$fromPort → $to.$toPort'));
           continue;
         }
         final outSpec = fromNode.spec.outputById(fromPort);
@@ -302,10 +318,8 @@ Coordinates start at (60,100): columns left to right, 340 apart; 180 apart verti
       graph.nodes.length > 1 &&
       graph.nodes.every((n) => n.pos.dx == 0 && n.pos.dy == 0);
 
-  static bool _compatible(PortType out, PortType input) {
-    if (out == PortType.any || input == PortType.any) return true;
-    return out == input;
-  }
+  static bool _compatible(PortType out, PortType input) =>
+      PortTypeX.dataCompatible(out, input);
 
   static String? _extractJson(String raw) {
     final start = raw.indexOf('{');
