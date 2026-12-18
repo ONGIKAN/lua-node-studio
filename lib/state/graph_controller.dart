@@ -51,6 +51,9 @@ class GraphController extends ChangeNotifier {
   bool dirty = false;
   String? currentFileName;
 
+  /// 最近一次另存实际落盘的文件名（已经过重名避让）；另存失败或未另存为 null。
+  String? lastSavedFileName;
+
   /// 兼容旧调用点
   LuaGenResult? get lastGen => codeNotifier.value;
   LuaRunResult? get lastRun => runNotifier.value;
@@ -374,11 +377,13 @@ class GraphController extends ChangeNotifier {
       final fileName = await store.uniqueFileName(name);
       await store.save(fileName, _graph);
       currentFileName = fileName;
+      lastSavedFileName = fileName;
       dirty = false;
       await store.registerProject(fileName, name: _graph.name);
       statusMessage =
           L10n.t('已保存到本地：$fileName', 'Saved locally: $fileName');
     } catch (_) {
+      lastSavedFileName = null;
       statusMessage =
           L10n.t('保存失败，请重试', 'Save failed; please retry');
       notifyListeners();

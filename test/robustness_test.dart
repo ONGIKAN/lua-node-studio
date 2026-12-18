@@ -9,6 +9,7 @@ import 'package:lua_node_studio/l10n/l10n.dart';
 import 'package:lua_node_studio/models/graph.dart';
 import 'package:lua_node_studio/state/graph_controller.dart';
 import 'package:lua_node_studio/storage/project_store.dart';
+import 'package:lua_node_studio/ui/project_manager_page.dart';
 
 class _ThrowingEngine implements LuaEngine {
   int runs = 0;
@@ -191,6 +192,7 @@ void main() {
       final firstOk = await c.saveAs('demo');
       expect(firstOk, isTrue);
       expect(c.currentFileName, 'demo');
+      expect(c.lastSavedFileName, 'demo');
       final first = await store.load('demo');
       expect(first, isNotNull);
 
@@ -198,6 +200,7 @@ void main() {
       final secondOk = await c.saveAs('demo');
       expect(secondOk, isTrue);
       expect(c.currentFileName, 'demo-2');
+      expect(c.lastSavedFileName, 'demo-2');
       final second = await store.load('demo-2');
       expect(second, isNotNull);
       final unchanged = await store.load('demo');
@@ -216,9 +219,44 @@ void main() {
       expect(ok, isFalse);
       expect(c.dirty, isTrue);
       expect(c.currentFileName, isNull);
+      expect(c.lastSavedFileName, isNull);
       expect(c.statusMessage,
           L10n.t('保存失败，请重试', 'Save failed; please retry'));
       c.dispose();
+    });
+  });
+
+  // ------------------------------------------------------------- P4-02
+
+  group('P4-02 导入失败携带异常原因', () {
+    test('importJson 非法 JSON / 非对象抛 FormatException', () async {
+      final dir = Directory.systemTemp.createTempSync('robust_import_');
+      final store = ProjectStore(directory: dir);
+
+      await expectLater(
+          store.importJson('{'), throwsA(isA<FormatException>()));
+      await expectLater(
+          store.importJson('[1,2]'), throwsA(isA<FormatException>()));
+
+      dir.deleteSync(recursive: true);
+    });
+
+    test('clipImportReason 去换行、截 120 单元', () {
+      final long = List.filled(200, 'x').join();
+      final reason =
+          clipImportReason(FormatException('line1\nline2 $long'));
+      expect(reason.contains('\n'), isFalse);
+      expect(reason.length, lessThanOrEqualTo(120));
+      expect(reason.startsWith('FormatException: line1 line2 '), isTrue);
+    });
+
+    test('clipImportReason 不在代理对中间截断', () {
+      // 119 个 ASCII + 一个 emoji（2 个 UTF-16 单元）：按 120 截会留下孤立高代理。
+      final flat = '${List.filled(119, 'x').join()}😀';
+      final reason = clipImportReason(StateError(flat));
+      final tail = reason.codeUnitAt(reason.length - 1);
+      expect(tail >= 0xD800 && tail <= 0xDBFF, isFalse,
+          reason: '尾部不应是孤立高代理');
     });
   });
 }

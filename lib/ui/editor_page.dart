@@ -300,11 +300,13 @@ class _EditorPageState extends State<EditorPage> {
     if (!mounted || !ok) return;
     final dir = await c.store.directoryPath();
     if (!mounted) return;
+    // 展示经避让后的实际落盘文件名；控制器未回传时回退用户输入。
+    final savedName = c.lastSavedFileName ?? v.trim();
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(SnackBar(
-        content: Text(L10n.t('已保存：${v.trim()}\n$dir',
-            'Saved: ${v.trim()}\n$dir')),
+        content: Text(L10n.t('已保存：$savedName\n$dir',
+            'Saved: $savedName\n$dir')),
         duration: const Duration(seconds: 2),
       ));
   }

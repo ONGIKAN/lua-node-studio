@@ -159,6 +159,22 @@ void main() {
     expect(find.byKey(const ValueKey('pm-project-导入测试')), findsOneWidget);
   });
 
+  testWidgets('导入非法 JSON 时 SnackBar 携带可读异常原因', (tester) async {
+    await _pumpManager(tester, store);
+
+    await tester.tap(find.byKey(const ValueKey('pm-import')));
+    await _flush(tester);
+
+    await tester.enterText(
+        find.byKey(const ValueKey('pm-import-json')), '{');
+    await tester.tap(find.widgetWithText(FilledButton, '导入'));
+    await _flush(tester);
+
+    expect(find.textContaining('导入失败：'), findsOneWidget);
+    expect(find.textContaining('FormatException'), findsOneWidget);
+    expect(find.byType(EditorPage), findsNothing);
+  });
+
   testWidgets('工程可以重命名和删除', (tester) async {
     await tester.runAsync(() async {
       await store.save('旧名字', _graph('旧名字'));

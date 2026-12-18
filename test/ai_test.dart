@@ -189,6 +189,39 @@ void main() {
       expect(result.warnings, isNotEmpty);
     });
 
+    test('links 非数组时记一条双语警告并忽略全部连线', () {
+      final raw = '''
+{"name": "坏连线", "nodes": [
+  {"id": "n1", "type": "start", "x": 10, "y": 10},
+  {"id": "n2", "type": "print", "x": 200, "y": 10}
+], "links": 1}
+''';
+      final result = GraphBlueprint.parse(raw);
+      expect(result.ok, isTrue);
+      expect(result.graph!.links, isEmpty);
+      expect(
+        result.warnings.any((w) =>
+            w.contains('连线字段格式不正确') || w.contains('Links field')),
+        isTrue,
+      );
+    });
+
+    test('links 缺省（null）仍视为空数组，不记格式警告', () {
+      final raw = '''
+{"name": "缺连线", "nodes": [
+  {"id": "n1", "type": "start", "x": 10, "y": 10}
+]}
+''';
+      final result = GraphBlueprint.parse(raw);
+      expect(result.ok, isTrue);
+      expect(result.graph!.links, isEmpty);
+      expect(
+        result.warnings.any((w) =>
+            w.contains('连线字段格式不正确') || w.contains('Links field')),
+        isFalse,
+      );
+    });
+
     test('未知类型/错误端口被忽略并记录警告', () {      final raw = '''
 {"name": "坏图", "nodes": [
   {"id": "n1", "type": "start", "x": 1, "y": 2},

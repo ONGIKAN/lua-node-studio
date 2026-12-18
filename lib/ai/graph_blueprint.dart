@@ -188,6 +188,11 @@ Coordinates start at (60,100): columns left to right, 340 apart; 180 apart verti
               'None of the generated nodes are usable, please retry'));
     }
 
+    if (linksJson != null && linksJson is! List) {
+      warnings.add(L10n.t('连线字段格式不正确，已忽略',
+          'Links field is not a list; ignored'));
+    }
+
     if (linksJson is List) {
       final known = {for (final n in graph.nodes) n.id: n};
       final dataInputs = <String>{};

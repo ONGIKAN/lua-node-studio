@@ -1,5 +1,17 @@
 # 更新日志
 
+## v1.7.4（补丁版，build 14）
+
+> **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**82 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。
+
+- **另存成功提示显示实际落盘文件名（P4-01）**：重名另存经 `uniqueFileName()` 避让成 `demo-2` 后，控制器新增只读字段 `lastSavedFileName` 回传避让结果，编辑器 SnackBar 改用它（未回传时回退用户输入），不再提示一个目录里不存在的名字。`saveAs` 签名仍为 `Future<bool>`，`registerProject` 入参与工程 JSON 结构未改。
+- **导入失败给出可读原因（P4-02）**：导入非法 JSON 时错误提示原先固定为「JSON 格式不正确」，异常里的位置信息被丢弃。现把异常原因去掉换行、截到 ≤120 个 UTF-16 单元后拼进提示（截断点落在代理对中间时少截一个单元，不会留下半个 emoji），SnackBar 不会被撑成多行；store 层的抛错类型与解析规则未变。
+- **AI 蓝图 `links` 类型错位时记警告（P4-03）**：`nodes` 非数组会直接判失败，但 `links` 如果回成字符串或数字，原先整段静默跳过、连线全部丢弃且界面无任何提示。现补一条双语警告「连线字段格式不正确，已忽略」/「Links field is not a list; ignored」；`links` 缺省（null）与合法数组的行为不变。
+
+测试：新增 6 个用例（importJson 非法输入抛 `FormatException`、`links` 非数组记警告、`links` 缺省不记格式警告、导入非法 JSON 时 SnackBar 带异常原因、异常原因去换行并截到 120 单元、截断点不切在代理对中间），`flutter test` 由 76 增至 **82** 全绿。
+
+**本轮未做**：字符串字面量里剩余 C0 控制字符的 `\ddd` 数字转义。最小复现确认内置运行时（`lua_dardo_plus` 0.3.1）词法器在执行 `\ddd` 分支时抛 `NoSuchMethodError: Class 'String' has no instance method '-'`，属引擎既有词法缺陷；修它需要改引擎词法，超出补丁版范围，留待专门一轮处理。
+
 ## v1.7.3（补丁版，build 13）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**76 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。

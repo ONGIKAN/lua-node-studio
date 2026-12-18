@@ -13,6 +13,18 @@ import 'editor_page.dart';
 /// - 内置示例图（kSamples）直接列出来，点开即可进入编辑器
 /// - 用户新建 / 导入 / 保存过的工程都会出现在「我的项目」里
 /// - 上一次编辑的自动保存会显示成「继续编辑」卡片
+/// 把导入异常转成一行可读原因：去掉换行、截到 ≤[max] 个 UTF-16 单元。
+/// 截断点落在代理对中间时少截一个单元，避免 SnackBar 里出现半个 emoji。
+String clipImportReason(Object error, {int max = 120}) {
+  final flat = error.toString().replaceAll(RegExp(r'[\r\n]+'), ' ');
+  if (flat.length <= max) return flat;
+  var end = max;
+  if (end > 0 && _isHighSurrogate(flat.codeUnitAt(end - 1))) end -= 1;
+  return flat.substring(0, end);
+}
+
+bool _isHighSurrogate(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
+
 class ProjectManagerPage extends StatefulWidget {
   const ProjectManagerPage({super.key, this.store});
 
@@ -116,10 +128,11 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
       await _open(EditorPage(initialFileName: fileName));
     } catch (e) {
       if (!mounted) return;
+      final reason = clipImportReason(e);
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(SnackBar(
-          content: Text(L10n.t('导入失败：JSON 格式不正确', 'Import failed: invalid JSON')),
+          content: Text(L10n.t('导入失败：$reason', 'Import failed: $reason')),
         ));
     }
   }
