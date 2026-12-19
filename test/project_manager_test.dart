@@ -175,6 +175,27 @@ void main() {
     expect(find.byType(EditorPage), findsNothing);
   });
 
+  testWidgets('损坏工程重命名弹出损坏提示', (tester) async {
+    await tester.runAsync(() async {
+      await File('${tempDir.path}/坏工程.json').writeAsString('{损坏');
+      await store.registerProject('坏工程', name: '坏工程');
+    });
+    await _pumpManager(tester, store);
+
+    await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('pm-project-坏工程')),
+      matching: find.byType(PopupMenuButton<String>),
+    ));
+    await _flush(tester);
+    await tester.tap(find.text('重命名'));
+    await _flush(tester);
+    await tester.enterText(find.byType(TextField), '新名字');
+    await tester.tap(find.text('确定'));
+    await _flush(tester);
+
+    expect(find.textContaining('工程文件损坏，无法重命名'), findsOneWidget);
+  });
+
   testWidgets('工程可以重命名和删除', (tester) async {
     await tester.runAsync(() async {
       await store.save('旧名字', _graph('旧名字'));

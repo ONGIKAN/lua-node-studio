@@ -259,4 +259,74 @@ void main() {
           reason: '尾部不应是孤立高代理');
     });
   });
+
+  // ------------------------------------------------------------- P5-01
+
+  group('P5-01 整图替换清空撤销重做栈', () {
+    test('loadGraph/newGraph/replaceGraph/loadFile/restoreAutosave 后栈为空',
+        () async {
+      final dir = Directory.systemTemp.createTempSync('p5_stack_');
+      final store = ProjectStore(directory: dir);
+      final c = GraphController(store: store);
+
+      // 先压一条单步编辑快照，保证替换前 canUndo 为真。
+      c.renameGraph('甲');
+      expect(c.canUndo, isTrue);
+
+      c.loadGraph(NodeGraph(name: '乙'));
+      expect(c.canUndo, isFalse);
+      expect(c.canRedo, isFalse);
+      expect(c.graph.name, '乙');
+
+      c.newGraph();
+      expect(c.canUndo, isFalse);
+      expect(c.canRedo, isFalse);
+
+      c.replaceGraph(NodeGraph(name: '丙'));
+      expect(c.canUndo, isFalse);
+      expect(c.canRedo, isFalse);
+
+      // 落盘一张图后经 loadFile 载入，栈同样清空。
+      await store.save('工程A', NodeGraph(name: '载入A'));
+      await store.registerProject('工程A', name: '载入A');
+      await c.loadFile('工程A');
+      expect(c.canUndo, isFalse);
+      expect(c.canRedo, isFalse);
+
+      // 恢复自动保存也清空栈。
+      await store.save('__autosave', NodeGraph(name: '自动保存'));
+      await c.restoreAutosave();
+      expect(c.canUndo, isFalse);
+      expect(c.canRedo, isFalse);
+
+      dir.deleteSync(recursive: true);
+      c.dispose();
+    });
+  });
+
+  // ------------------------------------------------------------- P5-02
+
+  group('P5-02 零位移拖拽不置脏不写盘', () {
+    test('按下后未拖动松开：dirty 为 false，不进撤销栈', () {
+      final c = GraphController();
+      c.beginNodeDrag();
+      c.endNodeDrag();
+      expect(c.dirty, isFalse);
+      expect(c.canUndo, isFalse);
+      c.dispose();
+    });
+  });
+
+  // ------------------------------------------------------------- P5-03
+
+  group('P5-03 损坏工程重命名返回 null', () {
+    test('renameProject 损坏文件返回 null', () async {
+      final dir = Directory.systemTemp.createTempSync('p5_rename_');
+      final store = ProjectStore(directory: dir);
+      final f = File('${dir.path}/broken.json');
+      await f.writeAsString('{损坏');
+      expect(await store.renameProject('broken', '新名'), isNull);
+      dir.deleteSync(recursive: true);
+    });
+  });
 }

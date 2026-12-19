@@ -145,7 +145,17 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
       hint: L10n.t('新的名字', 'New name'),
     );
     if (v == null || v.trim().isEmpty) return;
-    await _store.renameProject(p.fileName, v.trim());
+    final renamed = await _store.renameProject(p.fileName, v.trim());
+    if (renamed == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(
+          content: Text(L10n.t('工程文件损坏，无法重命名',
+              'Project file is corrupted; cannot rename')),
+        ));
+      return;
+    }
     await _reload();
   }
 

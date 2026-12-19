@@ -97,6 +97,13 @@ class GraphController extends ChangeNotifier {
     _afterStructureChange(autosave: true);
   }
 
+  /// 整图替换（切换工程 / 新建 / 载入示例 / 恢复自动保存）后清空撤销重做栈，
+  /// 避免撤销回上一张内存图造成跨工程污染。
+  void _clearHistory() {
+    _undo.clear();
+    _redo.clear();
+  }
+
   void _afterStructureChange({bool autosave = true}) {
     _regenerate();
     dirty = true;
@@ -154,11 +161,15 @@ class GraphController extends ChangeNotifier {
     _dragSnapshotJson = null;
     // 位移为 0（或拖完又拖回原位）的拖拽：撤掉本次压入的空快照，
     // 避免撤销栈里出现一份与当前状态相同的冗余条目。
-    if (before != null && before == jsonEncode(_graph.toJson())) {
-      if (_undo.isNotEmpty) _undo.removeLast();
+    final moved = before != null && before != jsonEncode(_graph.toJson());
+    if (!moved && before != null && _undo.isNotEmpty) {
+      _undo.removeLast();
     }
-    dirty = true;
-    _scheduleAutosave();
+    // 确有位移才置脏并排程自动保存；纯按下 / 松开不写盘。
+    if (moved) {
+      dirty = true;
+      _scheduleAutosave();
+    }
   }
 
   void duplicateNode(String id) {
@@ -311,7 +322,7 @@ class GraphController extends ChangeNotifier {
 
   /// 载入任意一张图（内置示例、模板或外部来源）。
   void loadGraph(NodeGraph graph) {
-    pushUndo();
+    _clearHistory();
     _graph = graph;
     if (_graph.startNode == null) {
       _graph.nodes.add(
@@ -325,7 +336,7 @@ class GraphController extends ChangeNotifier {
   }
 
   void newGraph() {
-    pushUndo();
+    _clearHistory();
     _graph = NodeGraph(name: L10n.t('未命名', 'Untitled'));
     _graph.nodes
         .add(GraphNode(id: 'start', type: 'start', pos: const Offset(60, 60)));
@@ -337,7 +348,7 @@ class GraphController extends ChangeNotifier {
   }
 
   void replaceGraph(NodeGraph g) {
-    pushUndo();
+    _clearHistory();
     _graph = g;
     if (_graph.startNode == null) {
       _graph.nodes.add(
@@ -420,6 +431,7 @@ class GraphController extends ChangeNotifier {
       return;
     }
     if (g == null) return;
+    _clearHistory();
     _graph = g;
     _regenerate();
     notifyListeners();

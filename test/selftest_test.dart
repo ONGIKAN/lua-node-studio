@@ -209,4 +209,59 @@ void main() {
       expect(result.warnings, isEmpty, reason: '有限值 $v 不应有警告');
     }
   });
+
+  // ------------------------------------------------------------- P5-05
+
+  test('调用未定义函数记录双语警告', () {
+    final g = NodeGraph(name: 'undef call');
+    g.nodes.addAll([
+      GraphNode(id: 's', type: 'start', pos: Offset.zero),
+      GraphNode(
+          id: 'c', type: 'call', pos: Offset.zero, fields: {'name': 'undef'}),
+    ]);
+    g.links.add(GraphLink(
+        fromNode: 's', fromPort: 'out', toNode: 'c', toPort: 'in', isExec: true));
+    final result = LuaGenerator(g).generate();
+    expect(result.warnings, isNotEmpty);
+    expect(
+      result.warnings.any((w) =>
+          w.contains('调用的函数未定义') || w.contains('Undefined function')),
+      isTrue,
+    );
+    expect(result.code, contains('undef()'));
+  });
+
+  test('图内已定义函数的调用不记警告', () {
+    final b = SampleBuilder('已定义');
+    b.node('start', 'start', 0, 0);
+    b.node('f', 'func', 300, 0, fields: {'name': 'fact', 'params': 'n'});
+    b.node('c', 'call', 600, 0, fields: {'name': 'fact'});
+    b.exec('start', 'out', 'f', 'in');
+    b.exec('f', 'done', 'c', 'in');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.warnings, isEmpty);
+  });
+
+  // ------------------------------------------------------------- P5-04
+
+  test('表达式字符串内的转义引号不被当作闭合', () async {
+    final b = SampleBuilder('转义引号');
+    b.node('start', 'start', 0, 0);
+    b.node('num2', 'number', 0, 200, fields: {'value': '2'});
+    b.node('expr', 'expr', 0, 400,
+        fields: {'expression': '"x\\"y" .. b'});
+    b.node('p', 'print', 0, 600);
+    b.exec('start', 'out', 'p', 'in');
+    b.data('num2', 'value', 'expr', 'b');
+    b.data('expr', 'result', 'p', 'value');
+
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.warnings, isEmpty);
+    // 字符串字面量保持完整，占位符 b 的表达式（2）没有被插进字符串内部。
+    expect(result.code, contains('"x\\"y" .. 2'));
+    expect(result.code, isNot(contains('y" .. b')));
+    final run = await const DartLuaEngine().run(result.code);
+    expect(run.success, isTrue, reason: run.error ?? '');
+    expect(run.output.trim(), 'x"y2');
+  });
 }
