@@ -6,6 +6,6 @@ SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 Third-party dependencies retain their own licenses:
 - Flutter / Dart SDK (BSD-3-Clause)
-- lua_dardo_plus (MIT, pure-Dart Lua 5.3 runtime)
+- lua_dardo_plus (Apache-2.0, pure-Dart Lua 5.3 runtime)
 - path_provider (BSD-3-Clause)
 - cupertino_icons (MIT)

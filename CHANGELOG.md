@@ -5,7 +5,7 @@
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**99 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。
 
 ### 改了什么
-- **补上 `io.` / `debug.` 回退的落地用例**：v1.7.6 的说明里写了「`io.` / `debug.` 不在白名单（引擎未开这两个库），带这两个前缀的调用照旧回退并警告」，但仓库里其实没有对应的测试，这条边界只是口头承诺。现在补两条：`io.write`、`debug.traceback` 各生成一条用例，断言代码里出现 `myFunc(...)`、不出现原名，且 `warnings` 恰为两条（非法标识符 + 未定义）。生成逻辑一行未改。
+- **补上 `io.` / `debug.` 回退的落地用例**：v1.7.6 的说明里写了「`io.` / `debug.` 不在白名单（引擎未开这两个库），带这两个前缀的调用照旧回退并警告」，但仓库里其实没有对应的测试，这条边界只是口头承诺。现在补两条：`io.write`、`debug.traceback` 各生成一条用例，断言代码里出现 `myFunc(...)`、不出现原名，且 `warnings` 恰为两条（非法标识符 + 未定义）。这两条在旧生成器上同样通过，属行为快照、不是回归护具；本轮 generator 的改动全在下面那条 `math`/`string` 上，这两条回退路径的行为一行未动。
 - **`math.` / `string.` 的未注册成员不再静默通过**：v1.7.6 的点号名放行只按首段判断，`math.floor` 放行是对的，但 `math.fooo` 这种笔误也一路静默直出、生成代码在运行时才炸。现在新增成员表 `_builtinTableMembers`，只收引擎注册的两个库：`math` 27 个成员（`math_lib.dart:10-37`）、`string` 17 个（`string_lib.dart:11-27`，均按 `lua_dardo_plus-0.3.1` 的 pub 缓存放全）。首段是 `math` / `string` 而成员不在表里时，**名字仍原样直出、不改写成 `myFunc`**，只追加一条双语警告「「math.foo」不在引擎 math 库的注册成员中，可能是笔误」；已注册成员照旧静默。
 - `table` / `os` / `package` / `coroutine` 四张表本轮不收成员表，维持「首段命中即静默放行」的现状；`io` / `debug` 不在白名单，继续走原来的 `_ident` 回退。`_ident` 本体与 `\ddd` 转义处理未动。
 
@@ -13,7 +13,7 @@
 - `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning；info-only 时退出码 1 属基线。
 - `flutter test`：**99 个用例全绿**（基线 93 + 新增 6）。
 - 新增 6 条用例：`io.write` 回退（`myFunc(3)`、无原名、警告恰 2 条）、`debug.traceback` 回退（`myFunc()`、警告恰 2 条）、`math.foo` 原名直出且只 1 条笔误警告（且不得出现「未定义」「非法标识符」字样）、`math.floor` 静默、`string.rep` 静默、`os.execute` 维持静默放行。
-- 回归零变化：既有 8 个内置示例生成代码与预期逐字一致、`test/goldens/` 两张 PNG 零 diff。
+- 回归零变化：既有 8 个内置示例的**运行输出**与各自 `expectOutput` 逐字一致、`warnings` 为空；`test/goldens/` 两张 PNG 与基线零 diff。（仓库内没有生成代码的文本快照夹具，「逐字一致」指运行输出，不是生成的 Lua 源码逐字比对。）
 
 ### 本轮没做什么
 - `table` / `os` / `package` / `coroutine` 的未知成员仍是假阴性（本轮明确不做，补丁版不做行为收紧）；`replaceGraph` 不清 `dirty`、工程文件非原子写盘两条继续顺延。
