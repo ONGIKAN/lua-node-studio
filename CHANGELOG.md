@@ -1,5 +1,27 @@
 # 更新日志
 
+## v1.7.6（补丁版，build 16）
+
+> **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**93 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。
+
+### 改了什么
+- **调用节点写内置 / 库函数不再报「未定义」**：v1.7.5 加的未定义函数警告只看图内 `func` 节点，`print`、`tonumber`、`math.floor` 这类引擎自带的名字全被当成漏定义，噪声把真正的漏定义淹了。现在按引擎 `lua_dardo_plus-0.3.1` 的真实注册表收两个白名单：裸全局 22 个（`print`/`assert`/`error`/`select`/`ipairs`/`pairs`/`next`/`load`/`loadfile`/`dofile`/`pcall`/`xpcall`/`getmetatable`/`setmetatable`/`rawequal`/`rawlen`/`rawget`/`rawset`/`type`/`tostring`/`tonumber`/`require`），库表前缀 6 个（`package`/`table`/`string`/`math`/`os`/`coroutine`）。判定顺序是**先看图内 func 定义，再看白名单**，两边都没有才警告。
+- **点号调用名不再被改写成 `myFunc`**：call 节点写 `math.floor` 时，通用标识符校验判它非法，直接替换成 `myFunc`，生成代码功能丢失、还多一条「不是合法 Lua 标识符」警告。现在 call 路径有专用解析：合法裸内置与「首段命中库前缀的点号名」原样直出、不报警；其余非法名仍走原来的 `_ident` 回退（文案与行为一字未改）。
+- **损坏工程重命名失败后刷新列表**：失败分支弹完提示直接返回，文件若已被外部删除/改名，列表会一直挂着一个不存在的工程。现在失败后按同一口径 `_reload()` 一次，不新增第二条提示，`renameProject` 返回契约与异常类型未动。
+
+### 验证
+- `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning；info-only 时退出码 1 属基线。
+- `flutter test`：**93 个用例全绿**（基线 89 + 新增 4）。
+- 新增用例都先在旧实现取到红再转绿：`print(...)` 被记「调用的函数未定义：print」、`math.floor(3)` 生成 `myFunc(3)` 并携带两条警告、损坏工程重命名后列表残留幽灵条目（widget 断言打到 `pm-project-幽灵工程`）。
+- 回归零变化：8 个内置示例生成代码与预期输出逐字一致、`warnings` 为空；`test/goldens/` 两张 PNG 零 diff。
+- 边界锁定：`io.` / `debug.` 不在白名单（该引擎未开这两个库），带这两个前缀的调用照旧回退并警告。
+
+### 本轮没做什么
+- `replaceGraph` 不清 `dirty` 的脏标记口径不统一、工程文件非原子写盘，两条按范围留在下轮。
+- 白名单只按「引擎注册进全局表/库表」收口，未逐一验证运行期可执行性：例如 `xpcall` 在引擎 `basic_lib.dart:243` 仍是 `throw Exception("todo!")`，生成期不报警但真调用会失败，属引擎既有残留。
+- 引擎 `\ddd` 数字转义缺陷（P4-04）保持撤回状态，本轮未碰。
+- **没有新的安装包**：`installer/` 内仍是 v1.7.0 的构建，本版为源码级更新。
+
 ## v1.7.5（补丁版，build 15）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**89 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。

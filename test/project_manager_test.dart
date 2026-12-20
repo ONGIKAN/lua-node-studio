@@ -196,6 +196,36 @@ void main() {
     expect(find.textContaining('工程文件损坏，无法重命名'), findsOneWidget);
   });
 
+  testWidgets('工程被外部删除后重命名失败，列表刷新移除幽灵卡片', (tester) async {
+    await tester.runAsync(() async {
+      await File('${tempDir.path}/幽灵工程.json').writeAsString('{损坏');
+      await store.registerProject('幽灵工程', name: '幽灵工程');
+    });
+    await _pumpManager(tester, store);
+    expect(find.byKey(const ValueKey('pm-project-幽灵工程')), findsOneWidget);
+
+    // 列表加载之后，文件被外部删除/改名。
+    await tester.runAsync(() async {
+      await File('${tempDir.path}/幽灵工程.json').delete();
+    });
+
+    await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('pm-project-幽灵工程')),
+      matching: find.byType(PopupMenuButton<String>),
+    ));
+    await _flush(tester);
+    await tester.tap(find.text('重命名'));
+    await _flush(tester);
+    await tester.enterText(find.byType(TextField), '新名字');
+    await tester.tap(find.text('确定'));
+    await _flush(tester);
+
+    // 失败提示照旧弹出。
+    expect(find.textContaining('工程文件损坏，无法重命名'), findsOneWidget);
+    // 修复后：陈旧卡片应随列表刷新被移除。
+    expect(find.byKey(const ValueKey('pm-project-幽灵工程')), findsNothing);
+  });
+
   testWidgets('工程可以重命名和删除', (tester) async {
     await tester.runAsync(() async {
       await store.save('旧名字', _graph('旧名字'));

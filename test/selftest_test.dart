@@ -242,6 +242,46 @@ void main() {
     expect(result.warnings, isEmpty);
   });
 
+  // ------------------------------------------------------------- P6-01
+
+  test('内置全局函数调用不记未定义警告', () {
+    final b = SampleBuilder('内置全局调用');
+    b.node('start', 'start', 0, 0);
+    b.node('c', 'call', 300, 0, fields: {'name': 'print'});
+    b.exec('start', 'out', 'c', 'in');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.warnings, isEmpty,
+        reason: '内置全局不应误报未定义：${result.warnings}');
+    expect(result.code, contains('print()'));
+  });
+
+  test('库表点号调用原样保留且不记警告', () {
+    final b = SampleBuilder('库表点号调用');
+    b.node('start', 'start', 0, 0);
+    b.node('num', 'number', 0, 200, fields: {'value': '3'});
+    b.node('c', 'call', 300, 0, fields: {'name': 'math.floor'});
+    b.exec('start', 'out', 'c', 'in');
+    b.data('num', 'value', 'c', 'arg1');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('math.floor('),
+        reason: '点号名不应被改写成 myFunc：${result.code}');
+    expect(result.warnings, isEmpty,
+        reason: '库表调用不应有未定义或非法标识符警告：${result.warnings}');
+  });
+
+  test('图内自定义同名函数优先于白名单，调用不记警告', () {
+    final b = SampleBuilder('自定义同名函数');
+    b.node('start', 'start', 0, 0);
+    b.node('f', 'func', 300, 0, fields: {'name': 'print', 'params': 'n'});
+    b.node('c', 'call', 600, 0, fields: {'name': 'print'});
+    b.exec('start', 'out', 'f', 'in');
+    b.exec('f', 'done', 'c', 'in');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.warnings, isEmpty,
+        reason: '图内已定义的同名函数不应被白名单压掉告警判断：${result.warnings}');
+    expect(result.code, contains('print()'));
+  });
+
   // ------------------------------------------------------------- P5-04
 
   test('表达式字符串内的转义引号不被当作闭合', () async {

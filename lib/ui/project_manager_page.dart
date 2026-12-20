@@ -154,6 +154,8 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
           content: Text(L10n.t('工程文件损坏，无法重命名',
               'Project file is corrupted; cannot rename')),
         ));
+      // 失败后按同一口径刷新列表，避免外部已删除/改名的工程残留为陈旧条目。
+      await _reload();
       return;
     }
     await _reload();

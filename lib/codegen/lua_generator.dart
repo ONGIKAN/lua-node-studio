@@ -86,6 +86,36 @@ class LuaGenerator {
         'local function __mod_prime(n) if n < 2 then return false end if (n % 2) == 0 then return n == 2 end local i = 3 while (i * i) <= n do if (n % i) == 0 then return false end i = i + 2 end return true end',
   };
 
+  /// 引擎真实注册的裸全局函数（lua_dardo_plus-0.3.1 basic_lib.dart:10-30；
+  /// `require` 由 package_lib.dart:32,50-52 注册进全局表）。
+  static const Set<String> _builtinGlobals = {
+    'print', 'assert', 'error', 'select', 'ipairs', 'pairs', 'next',
+    'load', 'loadfile', 'dofile', 'pcall', 'xpcall', 'getmetatable',
+    'setmetatable', 'rawequal', 'rawlen', 'rawget', 'rawset', 'type',
+    'tostring', 'tonumber', 'require',
+  };
+
+  /// 引擎 `openLibs()` 实际打开的库表前缀（lua_state_impl.dart:1217-1224）。
+  /// 该引擎未打开 `io` / `debug`，这两个前缀不收。
+  static const Set<String> _builtinTables = {
+    'package', 'table', 'string', 'math', 'os', 'coroutine',
+  };
+
+  static final RegExp _dottedName =
+      RegExp(r'^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$');
+
+  /// 调用节点专用点名解析：合法裸内置 / 合法库表点号名 → 原名直出；
+  /// 其余返回 `null`，交由通用 `_ident` 走既有非法回退路径（文案与行为不变）。
+  String? _resolveBuiltinCall(String raw) {
+    final v = raw.trim();
+    if (_builtinGlobals.contains(v)) return v;
+    if (_dottedName.hasMatch(v)) {
+      final first = v.substring(0, v.indexOf('.'));
+      if (_builtinTables.contains(first)) return v;
+    }
+    return null;
+  }
+
   String _modulePrelude() {
     if (_usedModules.isEmpty) return '';
     final buf = StringBuffer();
@@ -163,8 +193,11 @@ class LuaGenerator {
   /// 调用节点最多支持 3 个参数端口；空着的尾部参数会被省略，
   /// 中间的空洞补 `nil` 以保持参数位置。
   String? _emitCall(GraphNode node) {
-    final name = _ident(node.field('name'), 'myFunc');
-    if (!_funcNames.contains(name)) {
+    final rawName = node.field('name');
+    final builtin = _resolveBuiltinCall(rawName);
+    final name = builtin ?? _ident(rawName, 'myFunc');
+    // 先看图内 func 定义，再看内置白名单；两边都没有才记未定义。
+    if (builtin == null && !_funcNames.contains(name)) {
       _warnings.add(L10n.t('调用的函数未定义：$name',
           'Undefined function: $name'));
     }
