@@ -1,7 +1,8 @@
 Lua Node Studio
 Copyright 2026 ONGIKAN
 
-This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+This product is licensed under the MIT + NO CLAUDE License (MITNC-1.0); see LICENSE.
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 Third-party dependencies retain their own licenses:
 - Flutter / Dart SDK (BSD-3-Clause)
