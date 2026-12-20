@@ -282,7 +282,123 @@ void main() {
     expect(result.code, contains('print()'));
   });
 
+  test('未打开的库表 io.write 走 _ident 回退并记两条警告', () {
+    final b = SampleBuilder('io 回退');
+    b.node('start', 'start', 0, 0);
+    b.node('num', 'number', 0, 200, fields: {'value': '3'});
+    b.node('c', 'call', 300, 0, fields: {'name': 'io.write'});
+    b.exec('start', 'out', 'c', 'in');
+    b.data('num', 'value', 'c', 'arg1');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('myFunc(3)'),
+        reason: 'io.write 应回退为 myFunc：${result.code}');
+    expect(result.code, isNot(contains('io.write')));
+    expect(result.warnings, hasLength(2), reason: '${result.warnings}');
+    expect(
+      result.warnings.any((w) =>
+          w.contains('不是合法 Lua 标识符') ||
+          w.contains('not a valid Lua identifier')),
+      isTrue,
+    );
+    expect(
+      result.warnings.any((w) =>
+          w.contains('调用的函数未定义') ||
+          w.contains('Undefined function')),
+      isTrue,
+    );
+  });
+
+  test('未打开的库表 debug.traceback 走 _ident 回退并记两条警告', () {
+    final b = SampleBuilder('debug 回退');
+    b.node('start', 'start', 0, 0);
+    b.node('c', 'call', 300, 0, fields: {'name': 'debug.traceback'});
+    b.exec('start', 'out', 'c', 'in');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('myFunc()'),
+        reason: 'debug.traceback 应回退为 myFunc：${result.code}');
+    expect(result.code, isNot(contains('debug.traceback')));
+    expect(result.warnings, hasLength(2), reason: '${result.warnings}');
+    expect(
+      result.warnings.any((w) =>
+          w.contains('不是合法 Lua 标识符') ||
+          w.contains('not a valid Lua identifier')),
+      isTrue,
+    );
+    expect(
+      result.warnings.any((w) =>
+          w.contains('调用的函数未定义') ||
+          w.contains('Undefined function')),
+      isTrue,
+    );
+  });
+
   // ------------------------------------------------------------- P5-04
+
+  test('math 未注册成员原名直出并记一条笔误警告', () {
+    final b = SampleBuilder('math 未知成员');
+    b.node('start', 'start', 0, 0);
+    b.node('num', 'number', 0, 200, fields: {'value': '1'});
+    b.node('c', 'call', 300, 0, fields: {'name': 'math.foo'});
+    b.exec('start', 'out', 'c', 'in');
+    b.data('num', 'value', 'c', 'arg1');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('math.foo(1)'),
+        reason: '未注册成员不应被改写成 myFunc：${result.code}');
+    expect(result.warnings, hasLength(1), reason: '${result.warnings}');
+    expect(
+      result.warnings.any((w) =>
+          w.contains('不在引擎 math 库的注册成员中') ||
+          w.contains('is not a registered member of the engine\'s math library')),
+      isTrue,
+    );
+    expect(
+      result.warnings.every((w) =>
+          !w.contains('不是合法 Lua 标识符') &&
+          !w.contains('not a valid Lua identifier')),
+      isTrue,
+      reason: '不应记非法标识符警告：${result.warnings}');
+    expect(
+      result.warnings.every((w) =>
+          !w.contains('调用的函数未定义') &&
+          !w.contains('Undefined function')),
+      isTrue,
+      reason: '不应记未定义警告：${result.warnings}');
+  });
+
+  test('math 已注册成员静默无警告', () {
+    final b = SampleBuilder('math 已注册成员');
+    b.node('start', 'start', 0, 0);
+    b.node('num', 'number', 0, 200, fields: {'value': '3'});
+    b.node('c', 'call', 300, 0, fields: {'name': 'math.floor'});
+    b.exec('start', 'out', 'c', 'in');
+    b.data('num', 'value', 'c', 'arg1');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('math.floor(3)'));
+    expect(result.warnings, isEmpty,
+        reason: '已注册成员不应有警告：${result.warnings}');
+  });
+
+  test('string 已注册成员静默无警告', () {
+    final b = SampleBuilder('string 已注册成员');
+    b.node('start', 'start', 0, 0);
+    b.node('c', 'call', 300, 0, fields: {'name': 'string.rep'});
+    b.exec('start', 'out', 'c', 'in');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('string.rep('));
+    expect(result.warnings, isEmpty,
+        reason: '已注册成员不应有警告：${result.warnings}');
+  });
+
+  test('os 库表维持现状静默放行', () {
+    final b = SampleBuilder('os 放行');
+    b.node('start', 'start', 0, 0);
+    b.node('c', 'call', 300, 0, fields: {'name': 'os.execute'});
+    b.exec('start', 'out', 'c', 'in');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('os.execute('));
+    expect(result.warnings, isEmpty,
+        reason: 'os 本轮不收成员表，应维持静默放行：${result.warnings}');
+  });
 
   test('表达式字符串内的转义引号不被当作闭合', () async {
     final b = SampleBuilder('转义引号');

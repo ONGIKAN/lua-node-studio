@@ -101,6 +101,23 @@ class LuaGenerator {
     'package', 'table', 'string', 'math', 'os', 'coroutine',
   };
 
+  /// 引擎 math / string 两张表注册的成员（lua_dardo_plus-0.3.1
+  /// `lib/src/stdlib/math_lib.dart:10-37`、`string_lib.dart:11-27`，逐个抄全）。
+  /// table / os / package / coroutine 本轮不收，维持「首段命中即静默放行」。
+  static const Map<String, Set<String>> _builtinTableMembers = {
+    'math': {
+      'random', 'randomseed', 'max', 'min', 'exp', 'log', 'deg', 'rad',
+      'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'ceil', 'floor',
+      'fmod', 'modf', 'abs', 'sqrt', 'ult', 'tointeger', 'type',
+      'pi', 'huge', 'maxinteger', 'mininteger',
+    },
+    'string': {
+      'len', 'rep', 'reverse', 'lower', 'upper', 'sub', 'byte', 'char',
+      'dump', 'format', 'packsize', 'pack', 'unpack', 'find', 'match',
+      'gsub', 'gmatch',
+    },
+  };
+
   static final RegExp _dottedName =
       RegExp(r'^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$');
 
@@ -111,9 +128,24 @@ class LuaGenerator {
     if (_builtinGlobals.contains(v)) return v;
     if (_dottedName.hasMatch(v)) {
       final first = v.substring(0, v.indexOf('.'));
-      if (_builtinTables.contains(first)) return v;
+      if (_builtinTables.contains(first) ||
+          _builtinTableMembers.containsKey(first)) {
+        return v;
+      }
     }
     return null;
+  }
+
+  /// 点号名首段属于 math/string 但成员未在引擎注册时，返回该成员名；否则 null。
+  /// 仅用于追加「疑似笔误」警告，不改变输出原名，也不回退成 `myFunc`。
+  String? _unknownBuiltinMember(String raw) {
+    final v = raw.trim();
+    if (!_dottedName.hasMatch(v)) return null;
+    final dot = v.indexOf('.');
+    final members = _builtinTableMembers[v.substring(0, dot)];
+    if (members == null) return null;
+    final member = v.substring(dot + 1);
+    return members.contains(member) ? null : member;
   }
 
   String _modulePrelude() {
@@ -200,6 +232,14 @@ class LuaGenerator {
     if (builtin == null && !_funcNames.contains(name)) {
       _warnings.add(L10n.t('调用的函数未定义：$name',
           'Undefined function: $name'));
+    }
+    // math/string 未注册成员：原名保留直出，仅追加疑似笔误警告（不改名、不报未定义）。
+    if (_unknownBuiltinMember(rawName) != null) {
+      final v = rawName.trim();
+      final table = v.substring(0, v.indexOf('.'));
+      _warnings.add(L10n.t(
+          '「$v」不在引擎 $table 库的注册成员中，可能是笔误',
+          '"$v" is not a registered member of the engine\'s $table library; possible typo'));
     }
     var lastUsed = 0;
     for (var i = 1; i <= 3; i++) {
