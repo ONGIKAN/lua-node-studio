@@ -23,7 +23,7 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 - **AI assistant (optional)**: plug in your own OpenAI-compatible API (base URL / API key / model); describe the program in chat and the app asks the model for a node graph, validates it and opens it on the canvas — API keys stay on your device
 - Flutter / Dart, Material 3, 93 unit + golden tests
 - **Bilingual UI**: switch between 中文 and English in the top-bar menu (`⋮`); the choice is remembered between launches
-- Licensed under the **Apache License 2.0**
+- Licensed under the **MIT + NO CLAUDE License (MITNC-1.0)**
 
 ## 功能
 
@@ -102,7 +102,7 @@ android/             Android 平台工程
 windows/             Windows 桌面平台工程
 assets/             应用图标等资源
 test/                单元与 Golden 测试（含项目管理页测试）
-LICENSE / NOTICE     Apache-2.0 许可证与第三方声明
+LICENSE / NOTICE     MITNC-1.0 许可证与第三方声明
 installer/           历史 Android 安装包（APK，随版本构建产出）
 ```
 
@@ -112,7 +112,7 @@ Flutter / Dart · Material 3 · [lua_dardo_plus](https://pub.dev/packages/lua_da
 
 ## 开源协议
 
-本项目使用 **Apache License 2.0**，全文见 [LICENSE](LICENSE)，第三方依赖声明见 [NOTICE](NOTICE)。欢迎 Star、提 Issue 和 PR。
+本项目使用 **MIT + NO CLAUDE License (MITNC-1.0)**，全文见 [LICENSE](LICENSE)，第三方依赖声明见 [NOTICE](NOTICE)。欢迎 Star、提 Issue 和 PR。
 
 ## 更新日志
 
