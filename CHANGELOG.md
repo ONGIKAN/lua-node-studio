@@ -1,5 +1,23 @@
 # 更新日志
 
+## v1.7.8（补丁版，build 18）
+
+> **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**104 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。
+
+### 改了什么
+- **四张库表的成员笔误不再静默通过**：v1.7.7 只给 `math` / `string` 建了成员表，`table` / `os` / `coroutine` / `package` 仍按首段放行——`table.fooo`、`os.execut`、`coroutine.creat` 这类笔误一声不吭直出，要等运行到那一行才炸。现在成员表补齐：`table` 7 个、`os` 11 个、`coroutine` 6 个、`package` 7 个在册键（逐个从 `lua_dardo_plus-0.3.1` 的 `table_lib.dart:15-23`、`os_lib.dart:5-17`、`coroutine_lib.dart:6-13`、`package_lib.dart:22-30,38-49` 抄全）。判定逻辑与警告文案一行未改：首段命中但成员不在表里 → **名字原样直出、不回退 `myFunc`**，只追加一条「不在注册成员中，可能是笔误」。
+- **`package.require` 的口径**：引擎把 `require` 注册进**全局表**（`package_lib.dart:32,50-52`），`package.require` 在引擎里并不存在，所以它被判为未注册成员并给出笔误警告——这是有意为之，不是误报，代码注释与用例里都写清了。
+- `_ident` 本体、`\ddd` 转义、22 个裸全局白名单、`math` / `string` 两组成员均未改动；工程文件格式与公开 API 语义未动。
+
+### 验证
+- `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning。
+- `flutter test`：**104 个用例全绿**（基线 99 + 新增 5）。
+- 新增 5 条用例：`table.fooo`、`os.execut`、`coroutine.creat`（原名直出、不出现 `myFunc`、警告恰 1 条且为笔误提示、不含「未定义」「非法标识符」字样）、`package.searchpath`（已注册，静默 0 警告）、`package.require`（按未注册成员给 1 条笔误警告）。原 `os.execute` 用例里「os 本轮不收成员表」的过时 reason 已改为准确描述。
+- golden 两张 PNG 未变（本轮未触碰渲染路径）。
+
+### 本轮没做什么
+- `replaceGraph` 不清 `dirty`（`restoreAutosave` 漏清那一侧）、工程文件非原子写盘，两条按范围顺延；值位置（变量 / 赋值 / 表达式里的点号名）仍不走成员检查，也是既有缺口。
+
 ## v1.7.7（补丁版，build 17）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**99 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。

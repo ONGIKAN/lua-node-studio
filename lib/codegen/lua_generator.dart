@@ -101,9 +101,11 @@ class LuaGenerator {
     'package', 'table', 'string', 'math', 'os', 'coroutine',
   };
 
-  /// 引擎 math / string 两张表注册的成员（lua_dardo_plus-0.3.1
-  /// `lib/src/stdlib/math_lib.dart:10-37`、`string_lib.dart:11-27`，逐个抄全）。
-  /// table / os / package / coroutine 本轮不收，维持「首段命中即静默放行」。
+  /// 引擎各库表注册的成员（lua_dardo_plus-0.3.1 `lib/src/stdlib/`，逐个抄全）：
+  /// `math_lib.dart:10-37`、`string_lib.dart:11-27`、`table_lib.dart:15-23`、
+  /// `os_lib.dart:5-17`、`coroutine_lib.dart:6-13`、`package_lib.dart:22-30,38-49`。
+  /// 注意：`require` 由 `package_lib.dart:32,50-52` 注册进**全局表**，
+  /// 引擎里不存在 `package.require`，故不收进 package 成员表。
   static const Map<String, Set<String>> _builtinTableMembers = {
     'math': {
       'random', 'randomseed', 'max', 'min', 'exp', 'log', 'deg', 'rad',
@@ -115,6 +117,22 @@ class LuaGenerator {
       'len', 'rep', 'reverse', 'lower', 'upper', 'sub', 'byte', 'char',
       'dump', 'format', 'packsize', 'pack', 'unpack', 'find', 'match',
       'gsub', 'gmatch',
+    },
+    'table': {
+      'move', 'insert', 'remove', 'sort', 'concat', 'pack', 'unpack',
+    },
+    'os': {
+      'clock', 'difftime', 'time', 'date', 'remove', 'rename', 'tmpname',
+      'getenv', 'execute', 'exit', 'setlocale',
+    },
+    'coroutine': {
+      'create', 'resume', 'yield', 'wrap', 'status', 'running',
+    },
+    'package': {
+      // searchpath 是注册函数；preload/cpath/path/searchers/loaded 起初是
+      // null 占位，随后经 setField 写入子表或字符串；config 是 setField 字符串字段。
+      'searchpath', 'preload', 'cpath', 'path', 'searchers', 'loaded',
+      'config',
     },
   };
 
