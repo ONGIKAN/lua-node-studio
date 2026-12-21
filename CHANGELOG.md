@@ -15,8 +15,10 @@
 - 新增 5 条用例：`table.fooo`、`os.execut`、`coroutine.creat`（原名直出、不出现 `myFunc`、警告恰 1 条且为笔误提示、不含「未定义」「非法标识符」字样）、`package.searchpath`（已注册，静默 0 警告）、`package.require`（按未注册成员给 1 条笔误警告）。原 `os.execute` 用例里「os 本轮不收成员表」的过时 reason 已改为准确描述。
 - golden 两张 PNG 未变（本轮未触碰渲染路径）。
 
-### 本轮没做什么
+### 本轮没做什么 / 没验证什么
 - `replaceGraph` 不清 `dirty`（`restoreAutosave` 漏清那一侧）、工程文件非原子写盘，两条按范围顺延；值位置（变量 / 赋值 / 表达式里的点号名）仍不走成员检查，也是既有缺口。
+- 英文界面（`en` 模式）没做交互渲染验证：新增的笔误提示文案只在中文界面下走过一次，`en` 分支的实际绘制与排版没有人工看过。
+- 没打包 APK、也没出 Windows zip：仓库 `installer/` 下仍是 v1.7.0 的旧产物，本版没有重新出包。
 
 ## v1.7.7（补丁版，build 17）
 
