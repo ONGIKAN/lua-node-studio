@@ -11,7 +11,7 @@
 ### 验证
 - `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning。
 - `flutter test`：**110 个用例全绿**（基线 104 + 新增 6）。
-- 新增 6 条用例：`replaceGraph` 后 `dirty == false`、`restoreAutosave` 后 `dirty == false`（这两条在改动前的旧代码上是**红**的，实测报 `Expected false, Actual true`）；`replaceGraph` 之后再编辑仍置脏、`loadFile` 后 `dirty == false` 两条（旧代码本就绿，属行为快照，锁定既有路径不回退）；`package.path` 0 警告、`package.cpath` 恰 1 条「不在注册成员中，可能是笔误」警告（交换后名字原样直出、不出现 `myFunc`、不含「未定义」「非法标识符」字样）。
+- 新增 6 条用例：`replaceGraph` 后 `dirty == false`、`restoreAutosave` 后 `dirty == false`（这两条在改动前的旧代码上是**红**的，实测报 `Expected false, Actual true`）；`replaceGraph` 之后再编辑仍置脏、`loadFile` 后 `dirty == false` 两条（旧代码本就绿，属行为快照，锁定既有路径不回退）；`package.path` 0 警告、`package.cpath` 恰 1 条「不在注册成员中，可能是笔误」警告（名字原样直出、不出现 `myFunc`、不含「未定义」「非法标识符」字样）。
 - `math` 27 / `string` 17 / `table` 7 / `os` 11 / `coroutine` 6 五组成员一个键未动；判定逻辑与警告文案零改动；golden 两张 PNG 未变。
 
 ### 本轮没做什么 / 没验证什么
