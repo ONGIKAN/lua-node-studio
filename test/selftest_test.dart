@@ -510,6 +510,52 @@ void main() {
         reason: 'package.searchpath 是引擎 package 库注册成员，不应有警告：${result.warnings}');
   });
 
+  test('package.path 已注册成员静默无警告', () {
+    final b = SampleBuilder('package.path 已注册成员');
+    b.node('start', 'start', 0, 0);
+    b.node('c', 'call', 300, 0, fields: {'name': 'package.path'});
+    b.exec('start', 'out', 'c', 'in');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('package.path('));
+    expect(result.warnings, isEmpty,
+        reason: 'package.path 是引擎 package 库注册成员，不应有警告：${result.warnings}');
+  });
+
+  // cpath 在引擎中自始为 null 占位、再无赋值（package_lib.dart:26），不属于在册成员；
+  // 这里钉死它会按未注册成员给 1 条笔误警告，且原名直出、不回退 myFunc。
+  test('package.cpath 按未注册成员记一条笔误警告', () {
+    final b = SampleBuilder('package.cpath 口径');
+    b.node('start', 'start', 0, 0);
+    b.node('num', 'number', 0, 200, fields: {'value': '1'});
+    b.node('c', 'call', 300, 0, fields: {'name': 'package.cpath'});
+    b.exec('start', 'out', 'c', 'in');
+    b.data('num', 'value', 'c', 'arg1');
+    final result = LuaGenerator(b.graph).generate();
+    expect(result.code, contains('package.cpath(1)'),
+        reason: '未注册成员不应被改写成 myFunc：${result.code}');
+    expect(result.code, isNot(contains('myFunc')),
+        reason: '未注册成员不应出现 myFunc 回退：${result.code}');
+    expect(result.warnings, hasLength(1), reason: '${result.warnings}');
+    expect(
+      result.warnings.any((w) =>
+          w.contains('不在引擎 package 库的注册成员中') ||
+          w.contains('is not a registered member of the engine\'s package library')),
+      isTrue,
+    );
+    expect(
+      result.warnings.every((w) =>
+          !w.contains('不是合法 Lua 标识符') &&
+          !w.contains('not a valid Lua identifier')),
+      isTrue,
+      reason: '不应记非法标识符警告：${result.warnings}');
+    expect(
+      result.warnings.every((w) =>
+          !w.contains('调用的函数未定义') &&
+          !w.contains('Undefined function')),
+      isTrue,
+      reason: '不应记未定义警告：${result.warnings}');
+  });
+
   // 口径说明：引擎把 `require` 注册在**全局表**（package_lib.dart:32，经 :50-52
   // 用 setFuncs 写入全局表），引擎里并不存在 `package.require` 这个成员。
   // 因此 `package.require` 被判为未注册成员并给 1 条笔误警告是正确行为，

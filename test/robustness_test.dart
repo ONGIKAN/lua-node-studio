@@ -304,6 +304,74 @@ void main() {
     });
   });
 
+  // ------------------------------------------------------------- P9-D
+
+  group('P9-D 整图替换归位未保存标记', () {
+    test('replaceGraph 后 dirty 归位 false', () async {
+      final dir = Directory.systemTemp.createTempSync('p9d_replace_');
+      final store = ProjectStore(directory: dir);
+      final c = GraphController(store: store);
+
+      c.dirty = true;
+      c.replaceGraph(NodeGraph(name: '丙'));
+
+      expect(c.dirty, isFalse,
+          reason: '整图替换为外部来源后，未保存标记应随替换归位：${c.dirty}');
+      dir.deleteSync(recursive: true);
+      c.dispose();
+    });
+
+    test('restoreAutosave 后 dirty 归位 false', () async {
+      final dir = Directory.systemTemp.createTempSync('p9d_restore_');
+      final store = ProjectStore(directory: dir);
+      await store.save('__autosave', NodeGraph(name: '自动保存'));
+      final c = GraphController(store: store);
+
+      c.dirty = true;
+      await c.restoreAutosave();
+
+      expect(c.dirty, isFalse,
+          reason: '恢复自动保存后，未保存标记应归位：${c.dirty}');
+      dir.deleteSync(recursive: true);
+      c.dispose();
+    });
+
+    // 回归快照（旧代码下即为绿）：替换落盘后再走编辑入口，置真路径不能被清脏逻辑压制。
+    test('替换后再编辑仍能置脏 true', () async {
+      final dir = Directory.systemTemp.createTempSync('p9d_edit_');
+      final store = ProjectStore(directory: dir);
+      await store.save('工程A', NodeGraph(name: '载入A'));
+      await store.registerProject('工程A', name: '载入A');
+      final c = GraphController(store: store);
+
+      await c.loadFile('工程A');
+      expect(c.dirty, isFalse);
+
+      c.renameGraph('甲');
+      expect(c.dirty, isTrue,
+          reason: '整图替换后的编辑仍应正常置未保存标记：${c.dirty}');
+      dir.deleteSync(recursive: true);
+      c.dispose();
+    });
+
+    // 回归快照（旧代码下即为绿）：loadFile 既有调用点手工清脏路径不回退。
+    test('loadFile 后 dirty 归位 false', () async {
+      final dir = Directory.systemTemp.createTempSync('p9d_load_');
+      final store = ProjectStore(directory: dir);
+      await store.save('工程A', NodeGraph(name: '载入A'));
+      await store.registerProject('工程A', name: '载入A');
+      final c = GraphController(store: store);
+
+      c.dirty = true;
+      await c.loadFile('工程A');
+
+      expect(c.dirty, isFalse,
+          reason: '载入工程后未保存标记应归位：${c.dirty}');
+      dir.deleteSync(recursive: true);
+      c.dispose();
+    });
+  });
+
   // ------------------------------------------------------------- P5-02
 
   group('P5-02 零位移拖拽不置脏不写盘', () {

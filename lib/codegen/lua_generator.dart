@@ -103,7 +103,7 @@ class LuaGenerator {
 
   /// 引擎各库表注册的成员（lua_dardo_plus-0.3.1 `lib/src/stdlib/`，逐个抄全）：
   /// `math_lib.dart:10-37`、`string_lib.dart:11-27`、`table_lib.dart:15-23`、
-  /// `os_lib.dart:5-17`、`coroutine_lib.dart:6-13`、`package_lib.dart:22-30,38-49`。
+  /// `os_lib.dart:5-17`、`coroutine_lib.dart:6-13`、`package_lib.dart:22-30,35-49,57-67`。
   /// 注意：`require` 由 `package_lib.dart:32,50-52` 注册进**全局表**，
   /// 引擎里不存在 `package.require`，故不收进 package 成员表。
   static const Map<String, Set<String>> _builtinTableMembers = {
@@ -129,10 +129,11 @@ class LuaGenerator {
       'create', 'resume', 'yield', 'wrap', 'status', 'running',
     },
     'package': {
-      // searchpath 是注册函数；preload/cpath/path/searchers/loaded 起初是
-      // null 占位，随后经 setField 写入子表或字符串；config 是 setField 字符串字段。
-      'searchpath', 'preload', 'cpath', 'path', 'searchers', 'loaded',
-      'config',
+      // searchpath 是注册函数；preload/path/searchers/loaded 起初是 null 占位，
+      // 随后经 setField 写入子表或字符串；config 是 setField 字符串字段。
+      // cpath 在引擎中自始为 null 占位、再无赋值，不入在册成员表；
+      // 入表会让 package.cpath 的笔误反而不报警。
+      'searchpath', 'preload', 'path', 'searchers', 'loaded', 'config',
     },
   };
 

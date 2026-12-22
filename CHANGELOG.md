@@ -1,5 +1,25 @@
 # 更新日志
 
+## v1.7.9（补丁版，build 19）
+
+> **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**110 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**。
+
+### 改了什么
+- **`replaceGraph` 自己负责清脏，`restoreAutosave` 补上漏掉的一次**：`replaceGraph()` 换掉整张图后从不碰 `dirty`，靠调用方 `loadFile()` 在它之后补一句 `dirty = false;` 蒙对——这是调用方替它擦屁股，语义本该由 `replaceGraph` 自己保证。`restoreAutosave()` 则是直接给 `_graph` 赋值、根本不走 `replaceGraph`，于是漏清，恢复自动保存后 `dirty` 会停在 `true`。现在两处都在 `_regenerate()` 之后、`notifyListeners()` 之前清脏；`loadFile()` 那句既有的显式清脏保留（防御性冗余，不动）。**如实说清**：生产路径上控制器是新建的、`dirty` 初值为 `false`，所以这个漏清目前属于隐患与契约缺失，不是已经可见的线上故障。置真路径（`_afterStructureChange`、`endNodeDrag`、`renameGraph`）都不经过 `replaceGraph`，编辑后仍然会脏。（`lib/state/graph_controller.dart`）
+- **`package.cpath` 不再被当成「已注册成员」放行**：上一版把 `cpath` 抄进了 package 成员表，但引擎里它只是 `package_lib.dart:26` 的一个 `null` 占位，全引擎再无赋值——用户把 `package.path` 误写成 `package.cpat` 时反而不报警，正是成员表要拦的那种笔误。现在从表里删掉 `cpath`，保留 6 个真有赋值的键（`searchpath` 注册函数；`preload` / `path` / `searchers` / `loaded` 经 `setField` 写入；`config` 是 `setField` 字符串）。同时把集合上方注释里的引擎行号从 `:22-30,38-49` 订正为 `:22-30,35-49,57-67`——原范围漏了 `searchers` 实际的建表方法 `:57-67`（`setField` 在 `:66`）。（`lib/codegen/lua_generator.dart`）
+
+### 验证
+- `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning。
+- `flutter test`：**110 个用例全绿**（基线 104 + 新增 6）。
+- 新增 6 条用例：`replaceGraph` 后 `dirty == false`、`restoreAutosave` 后 `dirty == false`（这两条在改动前的旧代码上是**红**的，实测报 `Expected false, Actual true`）；`replaceGraph` 之后再编辑仍置脏、`loadFile` 后 `dirty == false` 两条（旧代码本就绿，属行为快照，锁定既有路径不回退）；`package.path` 0 警告、`package.cpath` 恰 1 条「不在注册成员中，可能是笔误」警告（交换后名字原样直出、不出现 `myFunc`、不含「未定义」「非法标识符」字样）。
+- `math` 27 / `string` 17 / `table` 7 / `os` 11 / `coroutine` 6 五组成员一个键未动；判定逻辑与警告文案零改动；golden 两张 PNG 未变。
+
+### 本轮没做什么 / 没验证什么
+- 工程文件非原子写盘（`project_store.dart:40` / `:104` / `:289` 三处）按范围顺延：改法要引入临时文件 + rename，Windows 上的 rename 覆盖行为得真机验证，成本比这一版大，单列下轮。
+- 值位置（变量 / 赋值 / 表达式里的点号名）仍不走成员检查，是既有缺口。
+- 真机 / 桌面端运行态未走查；英文界面（`en` 模式）未做交互渲染验证，新警告文案的英文分支排版没人工看过。
+- 没打包 APK、也没出 Windows zip：`installer/` 下仍是 v1.7.0 的旧产物。
+
 ## v1.7.8（补丁版，build 18）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**104 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，发布前需在设备上走查一次交互、生成代码与运行结果。

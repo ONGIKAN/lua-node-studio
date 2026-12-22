@@ -356,6 +356,7 @@ class GraphController extends ChangeNotifier {
     }
     selectedNodeId = null;
     _regenerate();
+    dirty = false;
     notifyListeners();
   }
 
@@ -434,6 +435,7 @@ class GraphController extends ChangeNotifier {
     _clearHistory();
     _graph = g;
     _regenerate();
+    dirty = false;
     notifyListeners();
   }
 
