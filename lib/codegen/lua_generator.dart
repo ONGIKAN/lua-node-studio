@@ -167,6 +167,17 @@ class LuaGenerator {
     return members.contains(member) ? null : member;
   }
 
+  /// 值位置只做成员笔误提示：原名直出，不改名、不回退。
+  void _warnUnknownValueMember(String raw) {
+    if (_unknownBuiltinMember(raw) != null) {
+      final v = raw.trim();
+      final table = v.substring(0, v.indexOf('.'));
+      _warnings.add(L10n.t(
+          '「$v」不在引擎 $table 库的注册成员中，可能是笔误',
+          '"$v" is not a registered member of the engine\'s $table library; possible typo'));
+    }
+  }
+
   String _modulePrelude() {
     if (_usedModules.isEmpty) return '';
     final buf = StringBuffer();
@@ -273,6 +284,7 @@ class LuaGenerator {
         args.add(_expr(node, portId));
       } else {
         final lit = node.literal(portId).trim();
+        if (lit.isNotEmpty) _warnUnknownValueMember(lit);
         args.add(lit.isEmpty ? 'nil' : lit);
       }
     }
@@ -419,7 +431,10 @@ class LuaGenerator {
   String _expr(GraphNode node, String portId, [int depth = 0]) {
     if (depth > 40) return 'nil';
     final link = graph.linkInto(node.id, portId);
-    if (link == null) return node.literal(portId);
+    if (link == null) {
+      _warnUnknownValueMember(node.literal(portId));
+      return node.literal(portId);
+    }
     final src = graph.byId(link.fromNode);
     if (src == null) return 'nil';
     return _exprOfOutput(src, link.fromPort, depth + 1);

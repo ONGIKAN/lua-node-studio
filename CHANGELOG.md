@@ -1,5 +1,26 @@
 # 更新日志
 
+## v1.7.10（补丁版，build 20）
+
+> **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**116 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，`en` 模式警告文案未交互核对。
+
+### 改了什么
+- **值位置的内置表成员笔误现在会提示**：过去成员检查只挂在调用节点上——把 `math.fooo` 当值填进未连线端口、或填成调用的实参字面量，一律静默出码，用户只能等运行期报错。现在这两条字面量透传路径会复用既有的 `_unknownBuiltinMember` 与既有双语文案补一条笔误提示，**只提示、不改名、不回退**：`math.fooo` 仍然原样出码，不会被改写成 `myFunc` 之类。（`lib/codegen/lua_generator.dart`）
+- 明确划出的边界（本轮不做，属既有缺口）：`var` 节点名走 `_ident`，点号名仍按既有规则回退成 `x`；`expr` 节点的表达式文本含转义、不做成员扫描。两者行为与上一版一致，没有被本轮改动波及。（`lib/codegen/lua_generator.dart`）
+- 反向约束写进用例钉死：在册成员当值（如 `math.max`）、非内置前缀（`foo.bar`）、带引号的字符串字面量（`"math.fooo"`）都**不得**触发这条新提示。
+
+### 验证
+- `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning。
+- `flutter test`：**116 个用例全绿**（基线 110，新增 6 条；`selftest_test.dart` 30 → 36），退出码 0，golden 比对无 diff。
+- 新增 6 条用例中，前两条在改动前的旧代码上实测为红（`warnings` 为空、期望 1 条），后四条是反向与边界快照，旧码本就绿，未把快照说成新锁定的失败路径。
+- 既有「内置示例清单」用例（样本图 `warnings` 必须为空）保持通过。
+- `git diff --numstat`：`lib/codegen/lua_generator.dart` 16+/1−、`test/selftest_test.dart` 107+/0−。
+
+### 本轮没做什么 / 没验证什么
+- **没做**：工程文件非原子写盘（`project_store.dart:40 / :104 / :289` 改临时文件 + rename）。阻塞点是 **Windows 上 `File.rename` 对已存在目标的覆盖语义没查清**——公开文档承诺覆盖，但本机 Linux 侧的 SDK 里没有 `file_win.cc` 源码，二进制里的 `MoveFileExW` 标志也没核到；且新实现的失败回退会改变既有「目标文件被截断成半截」的表现。留待带 Windows 复核结论再合入。
+- 值位置只覆盖两条字面量透传路径；`var` 名、`expr` 表达式文本、变量 / 赋值 / 表达式内部的点号名仍不走成员检查（既有缺口，未声称已覆盖）。
+- 未打 APK / Windows zip 包（`installer/` 内仍是 v1.7.0 的旧包），产物命名规则已按 1.7.10 / versionCode 20 更新。
+
 ## v1.7.9（补丁版，build 19）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**110 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**。

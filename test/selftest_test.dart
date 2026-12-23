@@ -613,4 +613,111 @@ void main() {
     expect(run.success, isTrue, reason: run.error ?? '');
     expect(run.output.trim(), 'x"y2');
   });
+
+  // ------------------------------------------------------------- P10-B
+
+  group('P10-B 值位置内置表成员笔误提示（收窄到字面量透传路径）', () {
+    bool isMemberTypo(String w) =>
+        w.contains('注册成员中') || w.contains('registered member');
+
+    test('赋值节点未连线值端口填未注册成员：记一条笔误警告', () {
+      final b = SampleBuilder('赋值值位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('a', 'assign', 0, 200, fields: {'name': 'x'},
+          literals: {'value': 'math.fooo'});
+      b.exec('start', 'out', 'a', 'in');
+      final result = LuaGenerator(b.graph).generate();
+
+      expect(result.code, contains('math.fooo'),
+          reason: '值位置原名应直出：${result.code}');
+      expect(result.code, isNot(contains('myFunc')),
+          reason: '值位置不应回退 myFunc：${result.code}');
+      expect(result.warnings, hasLength(1), reason: '${result.warnings}');
+      expect(result.warnings.any(isMemberTypo), isTrue,
+          reason: '应命中成员笔误文案：${result.warnings}');
+      expect(
+        result.warnings.every((w) =>
+            !w.contains('调用的函数未定义') && !w.contains('Undefined function')),
+        isTrue,
+        reason: '不应记未定义警告：${result.warnings}');
+    });
+
+    test('调用节点实参字面量填未注册成员：记一条笔误警告', () {
+      final b = SampleBuilder('实参字面量笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('c', 'call', 300, 0, fields: {'name': 'print'},
+          literals: {'arg1': 'os.execut'});
+      b.exec('start', 'out', 'c', 'in');
+      final result = LuaGenerator(b.graph).generate();
+
+      expect(result.code, contains('os.execut'),
+          reason: '实参原名应直出：${result.code}');
+      expect(result.code, isNot(contains('myFunc')),
+          reason: '实参不应回退 myFunc：${result.code}');
+      expect(result.warnings, hasLength(1), reason: '${result.warnings}');
+      expect(result.warnings.any(isMemberTypo), isTrue,
+          reason: '应命中成员笔误文案：${result.warnings}');
+    });
+
+    test('反例·合法成员字面量 math.max 不报警', () {
+      final b = SampleBuilder('合法成员值位置');
+      b.node('start', 'start', 0, 0);
+      b.node('a', 'assign', 0, 200, fields: {'name': 'x'},
+          literals: {'value': 'math.max'});
+      b.exec('start', 'out', 'a', 'in');
+      final result = LuaGenerator(b.graph).generate();
+
+      expect(result.code, contains('math.max'));
+      expect(result.warnings, isEmpty,
+          reason: '在册成员不应记笔误警告：${result.warnings}');
+    });
+
+    test('反例·非内置前缀 foo.bar 不报警', () {
+      final b = SampleBuilder('非内置前缀');
+      b.node('start', 'start', 0, 0);
+      b.node('a', 'assign', 0, 200, fields: {'name': 'x'},
+          literals: {'value': 'foo.bar'});
+      b.exec('start', 'out', 'a', 'in');
+      final result = LuaGenerator(b.graph).generate();
+
+      expect(result.warnings, isEmpty,
+          reason: '非内置前缀不应记成员警告：${result.warnings}');
+    });
+
+    test('反例·带引号字符串 "math.fooo" 不误报', () {
+      final b = SampleBuilder('引号字符串');
+      b.node('start', 'start', 0, 0);
+      b.node('a', 'assign', 0, 200, fields: {'name': 'x'},
+          literals: {'value': '"math.fooo"'});
+      b.exec('start', 'out', 'a', 'in');
+      final result = LuaGenerator(b.graph).generate();
+
+      expect(result.warnings, isEmpty,
+          reason: '引号内文本不应被扫描成成员笔误：${result.warnings}');
+    });
+
+    test('边界快照·expr 文本与 var 名不新增成员警告', () {
+      // expr 路径：表达式原文本轮不扫描，不新增成员警告。
+      final b1 = SampleBuilder('expr 快照');
+      b1.node('start', 'start', 0, 0);
+      b1.node('e', 'expr', 0, 200, fields: {'expression': 'math.fooo + 1'});
+      b1.node('p', 'print', 0, 400);
+      b1.exec('start', 'out', 'p', 'in');
+      b1.data('e', 'result', 'p', 'value');
+      final r1 = LuaGenerator(b1.graph).generate();
+      expect(r1.warnings.any(isMemberTypo), isFalse,
+          reason: 'expr 文本本轮不扫成员：${r1.warnings}');
+
+      // var 路径：名填 math.fooo 仍走既有 _ident 回退，不新增成员警告。
+      final b2 = SampleBuilder('var 快照');
+      b2.node('start', 'start', 0, 0);
+      b2.node('v', 'var', 0, 200, fields: {'name': 'math.fooo'});
+      b2.node('p', 'print', 0, 400);
+      b2.exec('start', 'out', 'p', 'in');
+      b2.data('v', 'value', 'p', 'value');
+      final r2 = LuaGenerator(b2.graph).generate();
+      expect(r2.warnings.any(isMemberTypo), isFalse,
+          reason: 'var 名本轮走既有回退，不新增成员警告：${r2.warnings}');
+    });
+  });
 }
