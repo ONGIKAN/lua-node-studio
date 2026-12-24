@@ -1,5 +1,25 @@
 # 更新日志
 
+## v1.7.11（补丁版，build 21）
+
+> **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**138 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，`en` 模式警告文案未交互核对。本轮生产代码 0 改动，仅补回归用例。
+
+### 改了什么
+- **补齐 `_expr` 未连线分支共用端口的回归用例（生产代码 0 行改动）**：上轮值位置成员笔误提示只挂在「赋值值端口 / 调用实参字面量」两处用例上，但 `_expr` 的未连线分支是多个语句 / 数据节点共用的。本轮把共用端口穷举清楚后逐条钉回归：语句级 7 个端口（`print/value`、`stop/value`、`if/cond`、`for/from`、`for/to`、`for/step`、`while/cond`）× 正反两向；嵌套数据节点 4 组代表例（`math/a`、`logic/a`、`m_sum/n`、`expr/a`）× 正反两向，共 22 条。每条笔误用例断言原名直出、不出现 `myFunc`、笔误提示恰 1 条、不含未定义函数警告；在册成员（`math.max`）反向用例断言 0 条提示。
+- **本轮不单列用例的嵌套端口（同一未连线分支，行为由上面的代表例锁定，明列不留「等」）**：`math/b`、`compare/a`、`compare/b`、`logic/b`（and/or）；`add/sub/mul/div/mod/pow` 六种算术节点的 `a`、`b`；`mathfn` 的 `a`、`b`（三种形态同上表）；`m_fact/n`、`m_fib/n`、`m_gcd/a`、`m_gcd/b`、`m_prime/n`；`expr` 占位符 `b`、`c`。
+
+### 验证
+- `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning。
+- `flutter test`：**138 个用例全绿**（基线 116 + 新增 22），退出码 0；golden 两张 PNG 零 diff。
+- 新增 22 条在既有生产代码上首跑即绿（笔误钩子上轮已就位，属回归锁定，不是失败驱动的新断言）；逐端口核过生成器 16 处既有 `_warnings.add`，本批用例不并存旧警告，笔误用例的警告总数按「恰 1 条」钉死。
+- 既有「内置示例清单」用例（样本图 `warnings` 必须为空）保持通过。
+- `git diff --numstat`：`test/selftest_test.dart` 228+/0−，`lib/` 0+/0−。
+
+### 本轮没做什么 / 没验证什么
+- **未覆盖的两条值位置缺口（既有行为，未被本轮改动波及）**：`var` 节点名仍走既有 `_ident` 回退，点号名按非法标识符替换为 `x`，不追加成员笔误提示；`expr` 节点表达式文本含字符串字面量与转义序列，本轮不做点号名扫描，占位符 `a/b/c` 端口除外（已走值位置检查）。两条缺口留待后续轮次，需先解决「提示与输出一致」（var：若在 `_ident` 之前拦截成员，拦截后输出仍是回退的 `x`——提示说 `math.fooo` 不在册、生成的却是 `x`，提示与输出不一致；且为点号名单独放行输出属于改动 `_ident` 调用语义，撞红线）与「转义状态机内扫描」（expr：准确识别点号名必须复用既有 `\ddd` / 引号转义状态机，直接在原文上正则扫会误伤字符串内容，而改 `_substituteExpression` 是红线）两个前置问题。
+- 工程文件非原子写盘（`project_store.dart` 三处 `writeAsString`）继续顺延：Windows 上 rename 覆盖语义仍未查清，留待带 Windows 复核结论再合入。
+- 真机 / 桌面端运行态未走查；`en` 模式警告文案未交互核对；未打 APK / Windows zip 包。
+
 ## v1.7.10（补丁版，build 20）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**116 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，`en` 模式警告文案未交互核对。

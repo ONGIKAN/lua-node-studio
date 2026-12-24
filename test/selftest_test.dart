@@ -720,4 +720,232 @@ void main() {
           reason: 'var 名本轮走既有回退，不新增成员警告：${r2.warnings}');
     });
   });
+
+  // ------------------------------------------------------------- P11-A
+
+  group('P11-A _expr 未连线分支共用端口回归', () {
+    bool isMemberTypo(String w) =>
+        w.contains('注册成员中') || w.contains('registered member');
+
+    void expectTypo(LuaGenResult r, String fragment) {
+      expect(r.code, contains(fragment), reason: '输出串：${r.code}');
+      expect(r.code, isNot(contains('myFunc')),
+          reason: '不应回退 myFunc：${r.code}');
+      expect(r.warnings, hasLength(1), reason: '${r.warnings}');
+      expect(r.warnings.any(isMemberTypo), isTrue,
+          reason: '应命中成员笔误文案：${r.warnings}');
+      expect(
+        r.warnings.every((w) =>
+            !w.contains('调用的函数未定义') && !w.contains('Undefined function')),
+        isTrue,
+        reason: '不应记未定义警告：${r.warnings}');
+    }
+
+    void expectClean(LuaGenResult r, String fragment) {
+      expect(r.code, contains(fragment), reason: '输出串：${r.code}');
+      expect(r.warnings, isEmpty, reason: '在册成员不应有警告：${r.warnings}');
+    }
+
+    // ---- 语句级端口 ----
+
+    test('print/value 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('print 值位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('p', 'print', 0, 200, literals: {'value': 'math.fooo'});
+      b.exec('start', 'out', 'p', 'in');
+      expectTypo(LuaGenerator(b.graph).generate(), 'print(math.fooo)');
+    });
+
+    test('print/value 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('print 值位置在册');
+      b.node('start', 'start', 0, 0);
+      b.node('p', 'print', 0, 200, literals: {'value': 'math.max'});
+      b.exec('start', 'out', 'p', 'in');
+      expectClean(LuaGenerator(b.graph).generate(), 'print(math.max)');
+    });
+
+    test('stop/value 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('stop 值位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('s', 'stop', 0, 200, literals: {'value': 'math.fooo'});
+      b.exec('start', 'out', 's', 'in');
+      expectTypo(LuaGenerator(b.graph).generate(), 'return math.fooo');
+    });
+
+    test('stop/value 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('stop 值位置在册');
+      b.node('start', 'start', 0, 0);
+      b.node('s', 'stop', 0, 200, literals: {'value': 'math.max'});
+      b.exec('start', 'out', 's', 'in');
+      expectClean(LuaGenerator(b.graph).generate(), 'return math.max');
+    });
+
+    test('if/cond 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('if 条件位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('i', 'if', 0, 200, literals: {'cond': 'math.fooo'});
+      b.exec('start', 'out', 'i', 'in');
+      expectTypo(LuaGenerator(b.graph).generate(), 'if math.fooo then');
+    });
+
+    test('if/cond 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('if 条件位置在册');
+      b.node('start', 'start', 0, 0);
+      b.node('i', 'if', 0, 200, literals: {'cond': 'math.max'});
+      b.exec('start', 'out', 'i', 'in');
+      expectClean(LuaGenerator(b.graph).generate(), 'if math.max then');
+    });
+
+    test('for/from 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('for 起始位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('f', 'for', 0, 200, literals: {'from': 'math.fooo'});
+      b.exec('start', 'out', 'f', 'in');
+      expectTypo(LuaGenerator(b.graph).generate(), 'for i = math.fooo, 10 do');
+    });
+
+    test('for/from 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('for 起始位置在册');
+      b.node('start', 'start', 0, 0);
+      b.node('f', 'for', 0, 200, literals: {'from': 'math.max'});
+      b.exec('start', 'out', 'f', 'in');
+      expectClean(LuaGenerator(b.graph).generate(), 'for i = math.max, 10 do');
+    });
+
+    test('for/to 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('for 终止位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('f', 'for', 0, 200, literals: {'to': 'math.fooo'});
+      b.exec('start', 'out', 'f', 'in');
+      expectTypo(LuaGenerator(b.graph).generate(), 'for i = 1, math.fooo do');
+    });
+
+    test('for/to 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('for 终止位置在册');
+      b.node('start', 'start', 0, 0);
+      b.node('f', 'for', 0, 200, literals: {'to': 'math.max'});
+      b.exec('start', 'out', 'f', 'in');
+      expectClean(LuaGenerator(b.graph).generate(), 'for i = 1, math.max do');
+    });
+
+    test('for/step 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('for 步长位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('f', 'for', 0, 200, literals: {'step': 'math.fooo'});
+      b.exec('start', 'out', 'f', 'in');
+      expectTypo(LuaGenerator(b.graph).generate(), 'for i = 1, 10, math.fooo do');
+    });
+
+    test('for/step 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('for 步长位置在册');
+      b.node('start', 'start', 0, 0);
+      b.node('f', 'for', 0, 200, literals: {'step': 'math.max'});
+      b.exec('start', 'out', 'f', 'in');
+      expectClean(LuaGenerator(b.graph).generate(), 'for i = 1, 10, math.max do');
+    });
+
+    test('while/cond 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('while 条件位置笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('w', 'while', 0, 200, literals: {'cond': 'math.fooo'});
+      b.exec('start', 'out', 'w', 'in');
+      expectTypo(LuaGenerator(b.graph).generate(), 'while math.fooo do');
+    });
+
+    test('while/cond 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('while 条件位置在册');
+      b.node('start', 'start', 0, 0);
+      b.node('w', 'while', 0, 200, literals: {'cond': 'math.max'});
+      b.exec('start', 'out', 'w', 'in');
+      expectClean(LuaGenerator(b.graph).generate(), 'while math.max do');
+    });
+
+    // ---- 嵌套数据节点代表例 ----
+
+    test('math/a 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('math a 端口笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('m', 'math', 0, 200, fields: {'op': '+'},
+          literals: {'a': 'math.fooo'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('m', 'result', 'p', 'value');
+      expectTypo(LuaGenerator(b.graph).generate(), '(math.fooo + 0)');
+    });
+
+    test('math/a 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('math a 端口在册');
+      b.node('start', 'start', 0, 0);
+      b.node('m', 'math', 0, 200, fields: {'op': '+'},
+          literals: {'a': 'math.max'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('m', 'result', 'p', 'value');
+      expectClean(LuaGenerator(b.graph).generate(), '(math.max + 0)');
+    });
+
+    test('logic/a 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('logic a 端口笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('m', 'logic', 0, 200, fields: {'op': 'and'},
+          literals: {'a': 'math.fooo'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('m', 'result', 'p', 'value');
+      expectTypo(LuaGenerator(b.graph).generate(), '(math.fooo and false)');
+    });
+
+    test('logic/a 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('logic a 端口在册');
+      b.node('start', 'start', 0, 0);
+      b.node('m', 'logic', 0, 200, fields: {'op': 'and'},
+          literals: {'a': 'math.max'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('m', 'result', 'p', 'value');
+      expectClean(LuaGenerator(b.graph).generate(), '(math.max and false)');
+    });
+
+    test('m_sum/n 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('m_sum n 端口笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('m', 'm_sum', 0, 200, literals: {'n': 'math.fooo'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('m', 'result', 'p', 'value');
+      expectTypo(LuaGenerator(b.graph).generate(), '__mod_sum(math.fooo)');
+    });
+
+    test('m_sum/n 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('m_sum n 端口在册');
+      b.node('start', 'start', 0, 0);
+      b.node('m', 'm_sum', 0, 200, literals: {'n': 'math.max'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('m', 'result', 'p', 'value');
+      expectClean(LuaGenerator(b.graph).generate(), '__mod_sum(math.max)');
+    });
+
+    test('expr/a 笔误 math.fooo：原名直出并记一条提示', () {
+      final b = SampleBuilder('expr a 端口笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('e', 'expr', 0, 200, fields: {'expression': 'a + 1'},
+          literals: {'a': 'math.fooo'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('e', 'result', 'p', 'value');
+      expectTypo(LuaGenerator(b.graph).generate(), '(math.fooo + 1)');
+    });
+
+    test('expr/a 在册成员 math.max：0 条提示', () {
+      final b = SampleBuilder('expr a 端口在册');
+      b.node('start', 'start', 0, 0);
+      b.node('e', 'expr', 0, 200, fields: {'expression': 'a + 1'},
+          literals: {'a': 'math.max'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('e', 'result', 'p', 'value');
+      expectClean(LuaGenerator(b.graph).generate(), '(math.max + 1)');
+    });
+  });
 }
