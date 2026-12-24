@@ -10,7 +10,7 @@
     navDownload: "下载",
     navGithub: "GitHub",
     heroBadge: "最新版本 · Android + Windows",
-    heroLicense: "开源 · Apache-2.0",
+    heroLicense: "开源 · MITNC-1.0",
     heroTitle1: "拖拽节点，",
     heroTitle2: "直接生成 Lua 代码",
     heroLead:
@@ -101,7 +101,7 @@
     sam7: "一个「表达式」节点写完 (a + b) * (a - b)",
     sam8: "12 和 4 分别做加减乘除四种运算",
     ossEyebrow: "开源",
-    ossTitle: "Apache-2.0 · 欢迎贡献",
+    ossTitle: "MITNC-1.0 · 欢迎贡献",
     ossP: "源码、Issue 与 PR 都在 GitHub。觉得有用的话，给个 Star 会很有帮助。",
     ossTagAi: "OpenAI 兼容 API",
     ossRepo: "访问 GitHub 仓库",
@@ -110,7 +110,7 @@
     footProject: "项目",
     footDocs: "文档与协议",
     footChangelog: "更新日志",
-    footLicense: "基于 Apache License 2.0 开源",
+    footLicense: "基于 MITNC-1.0（MIT + No Claude 条款）开源",
     footFont: "本站使用 MiSans 字体（小米，免费商用）",
     footTop: "回到顶部 ↑"
   };
@@ -123,7 +123,7 @@
     navDownload: "Download",
     navGithub: "GitHub",
     heroBadge: "Latest · Android + Windows",
-    heroLicense: "Open source · Apache-2.0",
+    heroLicense: "Open source · MITNC-1.0",
     heroTitle1: "Drag nodes,",
     heroTitle2: "get Lua code instantly",
     heroLead:
@@ -214,7 +214,7 @@
     sam7: "Evaluate (a + b) * (a - b) inside one Expression node",
     sam8: "Add, subtract, multiply and divide 12 by 4",
     ossEyebrow: "Open source",
-    ossTitle: "Apache-2.0 · contributions welcome",
+    ossTitle: "MITNC-1.0 · contributions welcome",
     ossP: "Source, issues and PRs are on GitHub. A star is much appreciated if you find it useful.",
     ossTagAi: "OpenAI-compatible API",
     ossRepo: "Visit the GitHub repo",
@@ -223,7 +223,7 @@
     footProject: "Project",
     footDocs: "Docs & license",
     footChangelog: "Changelog",
-    footLicense: "Open source under Apache License 2.0",
+    footLicense: "Open source under MITNC-1.0 (MIT + No Claude)",
     footFont: "This site uses the MiSans typeface (Xiaomi, free for commercial use).",
     footTop: "Back to top ↑"
   };
