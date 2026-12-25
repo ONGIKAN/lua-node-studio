@@ -948,4 +948,92 @@ void main() {
       expectClean(LuaGenerator(b.graph).generate(), '(math.max + 1)');
     });
   });
+
+  // ------------------------------------------------------------- P12-A
+
+  group('P12-A var/expr 值位置设计决策锁定', () {
+    bool isMemberTypo(String w) =>
+        w.contains('注册成员中') || w.contains('registered member');
+
+    bool isIllegalIdent(String w) =>
+        w.contains('不是合法 Lua 标识符') ||
+        w.contains('not a valid Lua identifier');
+
+    test('var 点号名回退 x，只记 1 条非法标识符警告、不叠成员笔误', () {
+      final b = SampleBuilder('var 点号名');
+      b.node('start', 'start', 0, 0);
+      b.node('v', 'var', 0, 200, fields: {'name': 'math.fooo'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('v', 'value', 'p', 'value');
+      final r = LuaGenerator(b.graph).generate();
+
+      // 锁：点号名过不了 _ident 正则，输出回退成 x，不保留 math.fooo。
+      expect(r.code, contains('print(x)'), reason: '输出串：${r.code}');
+      expect(r.code, isNot(contains('math.fooo')),
+          reason: '输出不应保留点号名：${r.code}');
+      expect(r.warnings, hasLength(1), reason: '${r.warnings}');
+      expect(r.warnings.any(isIllegalIdent), isTrue,
+          reason: '应命中非法标识符文案：${r.warnings}');
+      expect(r.warnings.any(isMemberTypo), isFalse,
+          reason: 'var 路径不应叠加成员笔误提示：${r.warnings}');
+      expect(
+        r.warnings.every((w) =>
+            !w.contains('调用的函数未定义') && !w.contains('Undefined function')),
+        isTrue,
+        reason: '不应记未定义函数警告：${r.warnings}');
+    });
+
+    test('var 合法名 total 原样出码，0 条警告', () {
+      final b = SampleBuilder('var 合法名');
+      b.node('start', 'start', 0, 0);
+      b.node('v', 'var', 0, 200, fields: {'name': 'total'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('v', 'value', 'p', 'value');
+      final r = LuaGenerator(b.graph).generate();
+
+      expect(r.code, contains('print(total)'), reason: '输出串：${r.code}');
+      expect(r.warnings, isEmpty, reason: '合法名不应有警告：${r.warnings}');
+    });
+
+    test('expr 字符串字面量内的点号名不误扫描', () {
+      final b = SampleBuilder('expr 引号内点号');
+      b.node('start', 'start', 0, 0);
+      b.node('e', 'expr', 0, 200,
+          fields: {'expression': '"math.fooo"'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('e', 'result', 'p', 'value');
+      final r = LuaGenerator(b.graph).generate();
+
+      // 锁：表达式文本不做点号名扫描，字符串内容原样保留、不误报笔误。
+      expect(r.code, contains('math.fooo'), reason: '字符串内容应保留：${r.code}');
+      expect(r.warnings, isEmpty,
+          reason: '引号内点号不应记成员笔误：${r.warnings}');
+    });
+
+    test('expr 占位符仍走值位置检查：math.fooo 记 1 条成员笔误', () {
+      final b = SampleBuilder('expr 占位符笔误');
+      b.node('start', 'start', 0, 0);
+      b.node('e', 'expr', 0, 200, fields: {'expression': 'a + 1'},
+          literals: {'a': 'math.fooo'});
+      b.node('p', 'print', 0, 400);
+      b.exec('start', 'out', 'p', 'in');
+      b.data('e', 'result', 'p', 'value');
+      final r = LuaGenerator(b.graph).generate();
+
+      expect(r.code, contains('(math.fooo + 1)'), reason: '输出串：${r.code}');
+      expect(r.code, isNot(contains('myFunc')),
+          reason: '占位符值不应回退 myFunc：${r.code}');
+      expect(r.warnings, hasLength(1), reason: '${r.warnings}');
+      expect(r.warnings.any(isMemberTypo), isTrue,
+          reason: '占位符值应命中成员笔误文案：${r.warnings}');
+      expect(
+        r.warnings.every((w) =>
+            !w.contains('调用的函数未定义') && !w.contains('Undefined function')),
+        isTrue,
+        reason: '不应记未定义函数警告：${r.warnings}');
+    });
+  });
 }
