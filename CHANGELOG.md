@@ -1,5 +1,28 @@
 # 更新日志
 
+## v1.7.13（补丁版，build 23）
+
+> **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**146 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，`en` 模式警告文案未交互核对，降级图（解析失败回退 / 防御式裁剪后）的画布渲染未走查。本轮 `lib/` 0 行改动，仅补自动保存坏输入容错的回归用例。
+
+### 改了什么
+- **复核两条候选问题，结论均为「既有防御已覆盖，不是缺陷」**：
+  - **`replaceGraph` 后撤销 / 重做栈残留**：`_undo` / `_redo` 双栈在 `lib/state/graph_controller.dart:63-64`；`replaceGraph`（`:351`）入口先调 `_clearHistory()`（`:102-105`）双栈清空，既有 `test/robustness_test.dart:285-287` 已钉死替换后 `canUndo` / `canRedo` 为 false。不构成缺陷，本轮不改。
+  - **`restoreAutosave` 吃到坏输入崩溃**：`restoreAutosave`（`lib/state/graph_controller.dart:427-440`）对 `store.load` 有宽 `catch (_)`（`:429-431`），解析失败直接回退、不动当前图；`store.load`（`lib/storage/project_store.dart:48-57`）对非对象 JSON 抛 `FormatException`；`NodeGraph.fromJson`（`lib/models/graph.dart:313-343`）对坏节点 / 坏条目防御式跳过，`pruneDanglingLinks`（`:291-297`）剔除指向不存在节点的悬空连线。不构成缺陷，本轮不改。
+- **本轮唯一缺口：坏输入链路此前没有回归用例**，现补 4 条（`test/autosave_robustness_test.dart`，group `P13-A 自动保存坏输入容错`）：
+  1. 空文件（0 字节）：不抛异常，当前图原样保留，`canUndo` / `canRedo` 为 false；
+  2. 半截 JSON（`{"nodes": [{"id":`）：同上；
+  3. 非对象 JSON（数组 `[1,2,3]`、字符串 `"hello"`）：同上；
+  4. 结构错乱对象（`id: null` 节点、空对象节点、指向不存在节点的悬空连线、未被读取的 `edges` 键）：不抛异常，坏节点跳过、悬空连线被剔除，最终图 0 节点 0 连线。
+
+### 验证
+- `flutter analyze`：21 issues，全部 info 级 `deprecated_member_use`（基线遗留），0 error / 0 warning；退出码 1（info-only 基线行为）。
+- `flutter test`：**146 个用例全绿**（基线 142 + 新增 4），退出码 0；golden 两张 PNG 零 diff。
+- 4 条新用例在既有生产代码上首跑即绿（容错行为既有，属回归锁定快照）；动手前先以临时探针实测真实观测，断言按实测结果定稿。
+
+### 本轮没做什么 / 没验证什么
+- 工程文件非原子写盘（`project_store.dart` 三处 `writeAsString`）继续顺延：Windows 上 rename 覆盖语义仍未查清，留待带 Windows 复核结论再合入。
+- 真机 / 桌面端运行态未走查；`en` 模式警告文案未交互核对；解析失败回退图、防御式裁剪后降级图的画布渲染未走查；未打 APK / Windows zip 包。
+
 ## v1.7.12（补丁版，build 22）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**142 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，`en` 模式警告文案未交互核对。本轮 `lib/` 0 行改动，仅补设计决策锁定用例并订正本说明。
