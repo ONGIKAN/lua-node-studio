@@ -2,7 +2,7 @@
 
 Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实时生成 Lua 源码，并用内置 Lua 5.3 运行时直接执行、查看输出。同一份代码支持 **Android** 与 **Windows** 双平台。
 
-官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.13 (build 23)**；`installer/` 内现存上一版 v1.7.0 的安装包，v1.7.13 需按下方构建说明自行打包。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
+官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.14 (build 24)**；`installer/` 内现存上一版 v1.7.0 的安装包，v1.7.14 需按下方构建说明自行打包。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
 
 ![Lua Node Studio 界面演示](docs/screenshot.jpg)
 
@@ -21,7 +21,7 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 - Cross-platform: **Android** (APK) and **Windows** (portable x64) — downloads on the [Releases](https://github.com/ONGIKAN/lua-node-studio/releases) page
 - **Project manager as the home screen**: built-in samples, your own projects, new / import / rename / duplicate / delete — saved projects and imported JSON show up in one list
 - **AI assistant (optional)**: plug in your own OpenAI-compatible API (base URL / API key / model); describe the program in chat and the app asks the model for a node graph, validates it and opens it on the canvas — API keys stay on your device
-- Flutter / Dart, Material 3, 146 unit + golden tests
+- Flutter / Dart, Material 3, 147 unit + golden tests
 - **Bilingual UI**: switch between 中文 and English in the top-bar menu (`⋮`); the choice is remembered between launches
 - Licensed under the **MIT + NO CLAUDE License (MITNC-1.0)**
 
@@ -52,8 +52,8 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 | 项目 | 说明 |
 | --- | --- |
-| 产物命名 | `installer/lua_node_studio-v1.7.13-release.apk`（命名规则，构建后产出；本轮未打包该文件） |
-| 版本 | 1.7.13 (versionCode 23) |
+| 产物命名 | `installer/lua_node_studio-v1.7.14-release.apk`（命名规则，构建后产出；本轮未打包该文件） |
+| 版本 | 1.7.14 (versionCode 24) |
 | 包名 | `com.luanode.lua_node_studio` |
 | 现存包 | `installer/lua_node_studio-v1.7.0-release.apk`，约 53.6 MB（上一版） |
 
@@ -63,8 +63,8 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 | 项目 | 说明 |
 | --- | --- |
-| 产物命名 | Release 资产 `lua_node_studio-v1.7.13-windows-x64.zip`（命名规则，构建后产出；本轮未打包该文件，`installer/` 内也没有此 zip） |
-| 版本 | 1.7.13 |
+| 产物命名 | Release 资产 `lua_node_studio-v1.7.14-windows-x64.zip`（命名规则，构建后产出；本轮未打包该文件，`installer/` 内也没有此 zip） |
+| 版本 | 1.7.14 |
 | 系统要求 | Windows 10 / 11 x64 |
 | 打包方式 | 按下方「本地开发」的 `flutter build windows --release` 自行产出 |
 

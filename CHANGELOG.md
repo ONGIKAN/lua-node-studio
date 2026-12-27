@@ -21,7 +21,7 @@
 2. **`lib/ui/editor_page.dart`（18+/1−）· 可见提示**
    - 只在「被守护拒绝」时弹 SnackBar：先比对 `c.statusMessage` 是否等于该损坏文案，是才弹。无存档 / 解析失败这类正常静默路径**不弹**。
    - 用 `ScaffoldMessenger.maybeOf` 兜底，拿不到 messenger 直接返回，不抛。
-   - 为什么不在所有 `false` 上弹：widget 测试里裸 `pumpWidget(EditorPage())` 也会走到 `false`，无条件弹会把 golden 快照的底部改掉（本轮实测差 5.45%）——这也说明「只在真拒绝时提示」是更准确的口径，不是为了迁就测试。
+   - 为什么不在所有 `false` 上弹：widget 测试里裸 `pumpWidget(EditorPage())` 也会走到 `false`，无条件弹会把 golden 快照的底部改掉（本轮实测：无条件弹时 golden 用例直接变红；差异产物当时没有留档，这里只记结论不报具体百分比）——这也说明「只在真拒绝时提示」是更准确的口径，不是为了迁就测试。
 3. **文案**：`自动保存损坏，已保留当前内容` / `Auto-save is corrupted; current work kept`。走既有 `L10n.t(zh, en)` 内联，仓库没有 key 注册表。
 
 ### 测试
