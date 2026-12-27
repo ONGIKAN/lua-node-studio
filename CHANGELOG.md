@@ -1,5 +1,47 @@
 # 更新日志
 
+## v1.7.14（补丁版，build 24）
+
+> **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**147 个用例全绿**）自动化回归；**真机 / 桌面端运行态未人工验证**，`en` 提示文案未交互核对，SnackBar 在手机端的遮挡与停留时长未走查，降级图（部分合法节点恢复后）的画布渲染未走查。
+
+### 这一版改的是「行为」，不是只补测试
+
+上一版（v1.7.13）只补了坏输入的回归用例，并记录了「结构错乱存档被恢复后会用空图替换当前画布」这条既有行为，当时口径标注为「待定」。**本版把口径定下来并落地：默认不替换。**
+
+- 依据：用坏档换掉好档，在数据安全上是明显更差的结果。空图（0 节点）本身就是「这份存档没有可用内容」的最强信号。
+- 规则：**解析成功但节点表为空、且当前画布非空** → 拒绝这次恢复，保留现有内容，状态栏给提示、界面弹一次 SnackBar。
+- 反例边界：**部分合法节点**（哪怕其余节点坏了）仍照常接收，属可接受的降级恢复，不拦。
+
+### 改了什么
+
+1. **`lib/state/graph_controller.dart`（18+/3−）· `restoreAutosave` 加「坏空图守护」并返回值化**
+   - 签名 `Future<void>` → `Future<bool>`。口径：`true` = 真正完成换图；`false` = 未换图（文件不存在 / 解析抛错 / 被守护拒绝）。
+   - 守护条件 `g.nodes.isEmpty && _graph.nodes.isNotEmpty`：拒绝时**不清撤销/重做栈、不动 `dirty`、不换图、不 `_regenerate`**，只置 `statusMessage` 并通知。
+   - 为什么放这一层而不是 `replaceGraph`：`replaceGraph` 的另外两个调用方是 `loadFile`（用户主动打开，已过损坏 catch）和测试；在那里加守护会改变「用户主动选择整图替换」的语义。
+2. **`lib/ui/editor_page.dart`（18+/1−）· 可见提示**
+   - 只在「被守护拒绝」时弹 SnackBar：先比对 `c.statusMessage` 是否等于该损坏文案，是才弹。无存档 / 解析失败这类正常静默路径**不弹**。
+   - 用 `ScaffoldMessenger.maybeOf` 兜底，拿不到 messenger 直接返回，不抛。
+   - 为什么不在所有 `false` 上弹：widget 测试里裸 `pumpWidget(EditorPage())` 也会走到 `false`，无条件弹会把 golden 快照的底部改掉（本轮实测差 5.45%）——这也说明「只在真拒绝时提示」是更准确的口径，不是为了迁就测试。
+3. **文案**：`自动保存损坏，已保留当前内容` / `Auto-save is corrupted; current work kept`。走既有 `L10n.t(zh, en)` 内联，仓库没有 key 注册表。
+
+### 测试
+
+- `test/autosave_robustness_test.dart`（48+/12−）：第 4 条从「空图替换当前画布」**改写为「坏空图被拒绝」**——断言当前图节点 id 集合与连线数不变、栈空、`statusMessage` 等于损坏文案、`dirty` 仍为 false、返回 `false`；新增第 5 条「部分合法节点降级恢复被接受」（返回 `true`、`nodes.length >= 1`、栈空）；第 1–3 条补 `false` 断言。
+- `test/robustness_test.dart`（15+/4−）：`restoreAutosave 后 dirty 归位 false` 的 fixture 原来落盘的是 **0 节点空图**，新口径下会被拒、`dirty` 不动，测试意图（恢复成功后清脏）就测不到了——已给 fixture 补 1 个 `start` 节点；同组「恢复自动保存也清空栈」那条同样补节点并加 `restored == true` 断言，确保真的走到「换图成功→清栈」路径，而不是被守护拦住后"栈本来就没动"。
+
+### 验证（本轮实跑）
+
+- `flutter test` → 退出码 **0**，**147 个用例全绿**（基线 146 + 新增 1），golden 两张 PNG 零 diff（未改 golden、未改 golden 测试）。
+- `flutter analyze` → 退出码 1（info-only 基线行为），**0 error / 0 warning / 21 info**，全部为基线既有 `deprecated_member_use`。
+- `git diff --numstat`（发布提交实测）：`lib/state/graph_controller.dart` 18+/3−、`lib/ui/editor_page.dart` 18+/1−、`test/autosave_robustness_test.dart` 48+/12−、`test/robustness_test.dart` 15+/4−、`pubspec.yaml` 1/1。
+
+### 本轮没做什么 / 没验证什么
+
+- 首页「继续上次编辑」入口对坏档仍可见（`hasAutosave` 只判文件存在，不解析），本版不改入口可见性。
+- 「当前图本身为空 → 空图照常接收」这一分支公开 API 不可直达（`newGraph`/`loadGraph` 都会补 `start` 节点），只有代码推演，无用例。
+- 工程文件非原子写盘（`project_store.dart` 三处 `writeAsString`）继续顺延。
+- 真机 / 桌面端运行态、`en` 文案排版、SnackBar 手机端遮挡、降级图画布渲染均未走查；未打 APK / Windows zip。
+
 ## v1.7.13（补丁版，build 23）
 
 > **未验证说明**：本版本仅通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**146 个用例全绿**）自动化回归；**真机 / 桌面端运行态未经人工手动验证**，`en` 模式警告文案未交互核对，降级图（解析失败回退 / 防御式裁剪后）的画布渲染未走查。本轮 `lib/` 0 行改动，仅补自动保存坏输入容错的回归用例。

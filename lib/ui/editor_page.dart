@@ -62,7 +62,24 @@ class _EditorPageState extends State<EditorPage> {
       WidgetsBinding.instance.addPostFrameCallback(
           (_) => _canvasKey.currentState?.fitToContent());
     } else {
-      c.restoreAutosave();
+      const corruptionMsg = '自动保存损坏，已保留当前内容';
+      c.restoreAutosave().then((ok) {
+        if (ok || !mounted) return;
+        // 只有「坏空图被守护拒绝」才弹 SnackBar；无存档 / 解析失败维持静默。
+        final corruption = L10n.t(corruptionMsg,
+            'Auto-save is corrupted; current work kept');
+        if (c.statusMessage != corruption) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          if (messenger == null) return;
+          messenger
+            ..clearSnackBars()
+            ..showSnackBar(SnackBar(
+              content: Text(corruption),
+            ));
+        });
+      });
     }
   }
 

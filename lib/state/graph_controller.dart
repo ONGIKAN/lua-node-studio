@@ -424,19 +424,34 @@ class GraphController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> restoreAutosave() async {
+  /// 恢复自动保存的工程图。
+  ///
+  /// 返回值：`true` = 真正完成换图（autosave 存在且通过守护校验，已替换当前画布）；
+  /// `false` = 未换图——文件不存在、解析抛错，或被「坏空图守护」拒绝。
+  /// 被拒绝时不清撤销 / 重做栈、不动 dirty、不换图、不重生成，仅在状态栏提示。
+  Future<bool> restoreAutosave() async {
     NodeGraph? g;
     try {
       g = await store.load('__autosave');
     } catch (_) {
-      return;
+      return false;
     }
-    if (g == null) return;
+    if (g == null) return false;
+    // 解析成功但节点全部被判无效得到空图；当前图非空时拒绝用坏档覆盖，
+    // 保留现有画布并在状态栏提示。异常路径（文件不存在 / 解析抛错）维持既有静默。
+    if (g.nodes.isEmpty && _graph.nodes.isNotEmpty) {
+      statusMessage = L10n.t(
+          '自动保存损坏，已保留当前内容',
+          'Auto-save is corrupted; current work kept');
+      notifyListeners();
+      return false;
+    }
     _clearHistory();
     _graph = g;
     _regenerate();
     dirty = false;
     notifyListeners();
+    return true;
   }
 
   @override

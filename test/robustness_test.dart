@@ -293,9 +293,15 @@ void main() {
       expect(c.canUndo, isFalse);
       expect(c.canRedo, isFalse);
 
-      // 恢复自动保存也清空栈。
-      await store.save('__autosave', NodeGraph(name: '自动保存'));
-      await c.restoreAutosave();
+      // 恢复自动保存也清空栈。存档含合法节点，确保真的走到「换图成功」分支
+      // （空图会被 P14 守护拒绝，栈不会动，就测不到清栈）。
+      await store.save(
+          '__autosave',
+          NodeGraph(name: '自动保存', nodes: [
+            GraphNode(id: 's', type: 'start', pos: Offset.zero),
+          ]));
+      final restored = await c.restoreAutosave();
+      expect(restored, isTrue, reason: '含合法节点的存档应被接受');
       expect(c.canUndo, isFalse);
       expect(c.canRedo, isFalse);
 
@@ -324,7 +330,12 @@ void main() {
     test('restoreAutosave 后 dirty 归位 false', () async {
       final dir = Directory.systemTemp.createTempSync('p9d_restore_');
       final store = ProjectStore(directory: dir);
-      await store.save('__autosave', NodeGraph(name: '自动保存'));
+      // 存档含合法节点，属于被接受的降级恢复（空图会被守护拒绝，不换图）。
+      await store.save(
+          '__autosave',
+          NodeGraph(name: '自动保存', nodes: [
+            GraphNode(id: 's', type: 'start', pos: Offset.zero),
+          ]));
       final c = GraphController(store: store);
 
       c.dirty = true;
