@@ -252,18 +252,24 @@ class ProjectStore {
   ///
   /// 这是 O(n) 全量解析（与首页 `listProjects` 解析每个工程同成本类别）：
   /// 复用既有 [load] 完整读盘 + 解析，不另写一套解析。
-  /// - [AutosaveStatus.missing]：文件不存在；
+  /// - [AutosaveStatus.missing]：文件确实不存在；
   /// - [AutosaveStatus.usable]：解析成功且至少保留 1 个节点；
-  /// - [AutosaveStatus.corrupted]：文件存在但非法 JSON / 非对象 / 解析后节点为空。
+  /// - [AutosaveStatus.corrupted]：**其余一切「打不开」**——非法 JSON / 非对象 /
+  ///   解析后节点为空，以及读盘本身失败（目录不可用、权限、IO 错误）。
+  ///
+  /// 注意 `corrupted` 的语义是「这份存档现在没法继续」，**不等于「文件内容一定是坏的」**：
+  /// 瞬时 IO 失败也会落到这里。所以界面文案写「不可用」，不写「损坏」。
+  /// 三态之外不新增第四态：首页对「恢复不了」的处理方式本来就相同。
   Future<AutosaveStatus> autosaveStatus() async {
-    final f = await _file('__autosave');
-    if (!await f.exists()) return AutosaveStatus.missing;
     try {
+      final f = await _file('__autosave');
+      if (!await f.exists()) return AutosaveStatus.missing;
       final g = await load('__autosave');
       return (g != null && g.nodes.isNotEmpty)
           ? AutosaveStatus.usable
           : AutosaveStatus.corrupted;
     } catch (_) {
+      // 目录解析失败 / 读盘异常 / JSON 非法 / 结构不符，一律「现在恢复不了」。
       return AutosaveStatus.corrupted;
     }
   }

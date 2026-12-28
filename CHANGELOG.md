@@ -13,12 +13,12 @@
 - **`ProjectStore`**：`hasAutosave()`（返回 `bool`，只 `stat` 文件）替换为 `autosaveStatus()`（返回三态枚举 `AutosaveStatus`）：
   - `missing`：`__autosave.json` 不存在；
   - `usable`：文件存在，`load()` 解析成功且 `nodes.isNotEmpty`（与上版控制器的守护口径对齐：0 节点也算不可用）；
-  - `corrupted`：文件存在但非法 JSON / 非对象 / 解析后 0 节点。
+  - `corrupted`：**其余一切「打不开」**——非法 JSON / 非对象 / 解析后 0 节点，以及读盘本身失败。
   - 实现**复用既有 `load()` 全量解析**，不另写一套解析器。这是 O(n)：异步读盘 + `jsonDecode` + `fromJson` + `pruneDanglingLinks`，其中 `jsonDecode` 在主 isolate 上同步跑。
 - **首页 `project_manager_page.dart`**：`_hasAutosave`（bool）换成 `_autosaveStatus`（三态）。渲染条件由 `if (_hasAutosave)` 改为 `if (_autosaveStatus != AutosaveStatus.missing)`——坏档**卡片照常出现**，但：
   - `onTap` 置 `null`（真正禁用，不依赖回调里判断）；
-  - 副标题改红色 `存档损坏，无法继续`（`colorScheme.error`，不硬编码色值）；
-  - 图标与右箭头转灰；
+  - 副标题改红色 `自动保存不可用，无法继续`（`colorScheme.error`，不硬编码色值）——**写「不可用」不写「损坏」**，因为 `corrupted` 也包含瞬时读盘失败，断言文件内容坏了就是撒谎；
+  - 图标用 `colorScheme.error` 同色、右箭头转灰；`InkWell.onTap = null` 不会自动给 Material 子组件上置灰，禁用视觉是自绘的；
   - 好档行为完全不变。
 - **加载期不会闪成「损坏」**：字段初值 `missing`，三态只在 `_reload()` 里 `await autosaveStatus()` 返回后写入；加载中转圈覆盖；`catch` 分支保持 `missing`。
 
@@ -34,6 +34,14 @@
   - store 层 3 条：`missing` / `usable` / `corrupted` 三分支，`corrupted` 一条覆盖半截、0 节点、非对象三种形状；
   - 改写既有「存在自动保存时显示继续上次编辑」用例，补 `usable` 副标题与 `onTap` 非空断言。
 - 改动文件单独 analyze 无新增 lint；`test/robustness_test.dart` 同步新增 36 行（半截存档 / 0 节点存档两种坏档的端到端回归）。
+
+### 发布后订正（REVIEW15 P2）
+
+tag `v1.7.15` 已推不改，以下三处以新 commit 更正：
+
+1. **文案口径**：`corrupted` 的分支里原本 `await _file()` 与 `exists()` 在 `try` 之外，读盘 IO 失败会直接把异常抛到首页 `_reload` 的 catch（整页报错），而「文件内容坏」才走 `corrupted` 卡片——两条「都打不开」的路径处理不一致，且卡片文案断言「存档损坏」。现改为：整个判定包在同一个 `try` 内，任何「现在读不出来」统一落到 `corrupted`，文案改成 `自动保存不可用，无法继续` / `Auto-save is unavailable; cannot resume`。这是表述准确性修正，不是判定逻辑变化（损坏文件仍判 corrupted）。
+2. **CHANGELOG 表述**：原文写「图标与右箭头转灰」，实际图标是 `colorScheme.error` 红色、只有右箭头是灰，已改正。
+3. **README 残留版本**：「v1.7.13 安装包需按构建说明自行打包」改为 v1.7.15。
 
 ### 行为边界
 

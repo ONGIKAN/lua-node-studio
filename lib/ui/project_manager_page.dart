@@ -491,8 +491,8 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
                     const SizedBox(height: 1),
                     Text(
                       corrupted
-                          ? L10n.t('存档损坏，无法继续',
-                              'Auto-save is corrupted; cannot resume')
+                          ? L10n.t('自动保存不可用，无法继续',
+                              'Auto-save is unavailable; cannot resume')
                           : L10n.t('上次退出前自动保存的工程',
                               'Auto-saved project from your last session'),
                       style: TextStyle(fontSize: 10.5, color: subtitleColor),

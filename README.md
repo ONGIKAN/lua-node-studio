@@ -46,7 +46,7 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 ## 下载与安装
 
-两个平台的产物都发布在 [Releases](https://github.com/ONGIKAN/lua-node-studio/releases)；也可以在[官网](https://ongikan.github.io/lua-node-studio/)直接下载；仓库内 `installer/` 现存上一版 v1.7.0 的 Android 安装包，v1.7.13 安装包需按下方构建说明自行打包。
+两个平台的产物都发布在 [Releases](https://github.com/ONGIKAN/lua-node-studio/releases)；也可以在[官网](https://ongikan.github.io/lua-node-studio/)直接下载；仓库内 `installer/` 现存上一版 v1.7.0 的 Android 安装包，v1.7.15 安装包需按下方构建说明自行打包。
 
 ### Android
 

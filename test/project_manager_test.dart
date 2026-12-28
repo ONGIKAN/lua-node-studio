@@ -292,7 +292,7 @@ void main() {
     await pumpBrokenResume(tester, '{"nodes": [{"id":');
 
     expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
-    expect(find.text('存档损坏，无法继续'), findsOneWidget);
+    expect(find.text('自动保存不可用，无法继续'), findsOneWidget);
     final inkWell =
         tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
     expect(inkWell.onTap, isNull);
@@ -305,7 +305,7 @@ void main() {
     await pumpBrokenResume(tester, '{"nodes": [], "links": []}');
 
     expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
-    expect(find.text('存档损坏，无法继续'), findsOneWidget);
+    expect(find.text('自动保存不可用，无法继续'), findsOneWidget);
     final inkWell =
         tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
     expect(inkWell.onTap, isNull);
@@ -318,7 +318,7 @@ void main() {
     await pumpBrokenResume(tester, '[1,2,3]');
 
     expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
-    expect(find.text('存档损坏，无法继续'), findsOneWidget);
+    expect(find.text('自动保存不可用，无法继续'), findsOneWidget);
     final inkWell =
         tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
     expect(inkWell.onTap, isNull);
