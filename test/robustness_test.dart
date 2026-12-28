@@ -103,6 +103,42 @@ void main() {
           store.load('broken'), throwsA(isA<FormatException>()));
       dir.deleteSync(recursive: true);
     });
+
+    test('autosaveStatus：无存档返回 missing', () async {
+      final dir = Directory.systemTemp.createTempSync('robust_autosave_missing_');
+      final store = ProjectStore(directory: dir);
+      expect(await store.autosaveStatus(), AutosaveStatus.missing);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('autosaveStatus：含合法节点的存档返回 usable', () async {
+      final dir = Directory.systemTemp.createTempSync('robust_autosave_usable_');
+      final store = ProjectStore(directory: dir);
+      final g = NodeGraph(name: '存档')
+        ..nodes.add(GraphNode(id: 'start', type: 'start', pos: Offset.zero))
+        ..nodes.add(GraphNode(
+            id: 'print1', type: 'print', pos: const Offset(360, 60)));
+      await store.save('__autosave', g);
+      expect(await store.autosaveStatus(), AutosaveStatus.usable);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('autosaveStatus：半截 JSON / 0 节点 / 非对象均返回 corrupted', () async {
+      final dir = Directory.systemTemp.createTempSync('robust_autosave_corrupt_');
+      final store = ProjectStore(directory: dir);
+      Future<void> writeRaw(String body) =>
+          File('${dir.path}/__autosave.json').writeAsString(body);
+
+      await writeRaw('{"nodes": [{"id":');
+      expect(await store.autosaveStatus(), AutosaveStatus.corrupted);
+
+      await writeRaw('{"nodes": [], "links": []}');
+      expect(await store.autosaveStatus(), AutosaveStatus.corrupted);
+
+      await writeRaw('[1,2,3]');
+      expect(await store.autosaveStatus(), AutosaveStatus.corrupted);
+      dir.deleteSync(recursive: true);
+    });
   });
 
   group('C-01 撤销栈补齐', () {

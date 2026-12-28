@@ -1,5 +1,52 @@
 # 更新日志
 
+## v1.7.15（补丁版，build 25）
+
+> **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**153 个用例全绿**）自动化回归；**真机 / 桌面端运行态未人工验证**。`en` 损坏文案的真机排版、禁用态红色对比度未走查；**MB 级大存档的解析耗时未实测**（只说成本类别与「项目列表」相同，不声称不卡）。
+
+### 这一版改的是「首页入口的判断口径」
+
+上一版守住的是「坏档别覆盖当前画布」（在编辑器恢复时拦）。但首页那个「继续上次编辑」卡片，判断依据一直是 `hasAutosave()`——**只看文件在不在**（O(1) 的 `exists()`，不读内容）。所以存档已经坏了，首页照样显示一张能点的卡片，点进去才在编辑器里被拦一次。这一版把判断前移到首页。
+
+### 改了什么
+
+- **`ProjectStore`**：`hasAutosave()`（返回 `bool`，只 `stat` 文件）替换为 `autosaveStatus()`（返回三态枚举 `AutosaveStatus`）：
+  - `missing`：`__autosave.json` 不存在；
+  - `usable`：文件存在，`load()` 解析成功且 `nodes.isNotEmpty`（与上版控制器的守护口径对齐：0 节点也算不可用）；
+  - `corrupted`：文件存在但非法 JSON / 非对象 / 解析后 0 节点。
+  - 实现**复用既有 `load()` 全量解析**，不另写一套解析器。这是 O(n)：异步读盘 + `jsonDecode` + `fromJson` + `pruneDanglingLinks`，其中 `jsonDecode` 在主 isolate 上同步跑。
+- **首页 `project_manager_page.dart`**：`_hasAutosave`（bool）换成 `_autosaveStatus`（三态）。渲染条件由 `if (_hasAutosave)` 改为 `if (_autosaveStatus != AutosaveStatus.missing)`——坏档**卡片照常出现**，但：
+  - `onTap` 置 `null`（真正禁用，不依赖回调里判断）；
+  - 副标题改红色 `存档损坏，无法继续`（`colorScheme.error`，不硬编码色值）；
+  - 图标与右箭头转灰；
+  - 好档行为完全不变。
+- **加载期不会闪成「损坏」**：字段初值 `missing`，三态只在 `_reload()` 里 `await autosaveStatus()` 返回后写入；加载中转圈覆盖；`catch` 分支保持 `missing`。
+
+### 为什么不用「启发式」判定
+
+方案阶段比过另一条路：先看文件大小上限 + 首尾字节，便宜（O(1) 量级）。否掉的理由是**假阴性不可接受**——`jsonDecode` 没法只解前 N KB，所以「合法 JSON 但 0 节点」这种坏档一定漏判；而自设大小阈值会误伤「大而合法」的存档。选择全量解析的代价是每个工程多一次读盘解析，但这与首页 `listProjects` 本来对**每个工程**完整 `load()` 一遍属于同一成本类别——首页早就接受了这个量级的开销，不是新引入的成本。
+
+### 验证
+
+- `flutter analyze`：退出码 1（info-only 基线行为，非缺陷），**0 error / 0 warning / 21 info**（与基线同为 21 条，无新增）。
+- `flutter test`：退出码 **0**，**153 个用例全绿**（基线 147 + 新增 6）。
+  - widget 层 3 条：半截 JSON / 合法对象但 0 节点 / 非对象 JSON → 均断言卡片在、`InkWell.onTap` 为 `null`、点按后 `find.byType(EditorPage)` 为空（不导航）；
+  - store 层 3 条：`missing` / `usable` / `corrupted` 三分支，`corrupted` 一条覆盖半截、0 节点、非对象三种形状；
+  - 改写既有「存在自动保存时显示继续上次编辑」用例，补 `usable` 副标题与 `onTap` 非空断言。
+- 改动文件单独 analyze 无新增 lint；`test/robustness_test.dart` 同步新增 36 行（半截存档 / 0 节点存档两种坏档的端到端回归）。
+
+### 行为边界
+
+- **不变**：编辑器内 `restoreAutosave()` 的守护（v1.7.14 加的，两层防御都在）、图模型、golden 图、工程文件格式、写盘逻辑（仍是非原子写，本轮未动）。
+- **唯一对外可见变化**：`ProjectStore.hasAutosave()` 被 `autosaveStatus()` 取代（仓内无其他调用方，全仓 grep `hasAutosave` 已无匹配）；首页坏档卡片从「可点、进去才报错」变为「灰掉、明说损坏」。
+
+### 本轮没验证什么
+
+- MB 级大存档上 `jsonDecode` 主 isolate 的阻塞时长——**未实测**，只声明与项目列表解析同成本类别。
+- `en` 长文案在窄屏的排版、红色副标题在深色/浅色主题下的对比度，未走查。
+- 真机 / 桌面端运行态未验，未打 APK / Windows zip（与历次一致，产物命名见 README）。
+- 项目列表里「0 节点工程」仍走 `corrupted` 以外的判定路径（方案 §1.2 记录，本轮范围外）。
+
 ## v1.7.14（补丁版，build 24）
 
 > **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**147 个用例全绿**）自动化回归；**真机 / 桌面端运行态未人工验证**，`en` 提示文案未交互核对，SnackBar 在手机端的遮挡与停留时长未走查，降级图（部分合法节点恢复后）的画布渲染未走查。

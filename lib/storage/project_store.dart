@@ -5,6 +5,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/graph.dart';
 
+/// 自动存档的可恢复状态。
+enum AutosaveStatus { missing, usable, corrupted }
+
 /// 简易本地工程存储：应用文档目录 / LuaNodeStudio/*.json
 class ProjectStore {
   ProjectStore({Directory? directory}) : _overrideDir = directory;
@@ -245,13 +248,23 @@ class ProjectStore {
     return candidate;
   }
 
-  /// 判断是否存在上次自动保存。
-  Future<bool> hasAutosave() async {
+  /// 判断上次自动存档是否可用于恢复。
+  ///
+  /// 这是 O(n) 全量解析（与首页 `listProjects` 解析每个工程同成本类别）：
+  /// 复用既有 [load] 完整读盘 + 解析，不另写一套解析。
+  /// - [AutosaveStatus.missing]：文件不存在；
+  /// - [AutosaveStatus.usable]：解析成功且至少保留 1 个节点；
+  /// - [AutosaveStatus.corrupted]：文件存在但非法 JSON / 非对象 / 解析后节点为空。
+  Future<AutosaveStatus> autosaveStatus() async {
+    final f = await _file('__autosave');
+    if (!await f.exists()) return AutosaveStatus.missing;
     try {
-      final f = await _file('__autosave');
-      return await f.exists();
+      final g = await load('__autosave');
+      return (g != null && g.nodes.isNotEmpty)
+          ? AutosaveStatus.usable
+          : AutosaveStatus.corrupted;
     } catch (_) {
-      return false;
+      return AutosaveStatus.corrupted;
     }
   }
 

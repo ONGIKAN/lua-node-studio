@@ -273,9 +273,58 @@ void main() {
     await _pumpManager(tester, store);
 
     expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
+    expect(find.text('上次退出前自动保存的工程'), findsOneWidget);
+    final inkWell =
+        tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
+    expect(inkWell.onTap, isNotNull);
     await tester.tap(find.byKey(const ValueKey('pm-resume')));
     await _flush(tester);
     expect(find.byType(EditorPage), findsOneWidget);
+  });
+
+  Future<void> pumpBrokenResume(WidgetTester tester, String body) async {
+    await tester.runAsync(
+        () => File('${tempDir.path}/__autosave.json').writeAsString(body));
+    await _pumpManager(tester, store);
+  }
+
+  testWidgets('半截 JSON 坏档：卡片禁用，点击不导航', (tester) async {
+    await pumpBrokenResume(tester, '{"nodes": [{"id":');
+
+    expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
+    expect(find.text('存档损坏，无法继续'), findsOneWidget);
+    final inkWell =
+        tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
+    expect(inkWell.onTap, isNull);
+    await tester.tap(find.byKey(const ValueKey('pm-resume')));
+    await _flush(tester);
+    expect(find.byType(EditorPage), findsNothing);
+  });
+
+  testWidgets('合法对象但 0 节点：卡片禁用，点击不导航', (tester) async {
+    await pumpBrokenResume(tester, '{"nodes": [], "links": []}');
+
+    expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
+    expect(find.text('存档损坏，无法继续'), findsOneWidget);
+    final inkWell =
+        tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
+    expect(inkWell.onTap, isNull);
+    await tester.tap(find.byKey(const ValueKey('pm-resume')));
+    await _flush(tester);
+    expect(find.byType(EditorPage), findsNothing);
+  });
+
+  testWidgets('非对象 JSON：卡片禁用，点击不导航', (tester) async {
+    await pumpBrokenResume(tester, '[1,2,3]');
+
+    expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
+    expect(find.text('存档损坏，无法继续'), findsOneWidget);
+    final inkWell =
+        tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
+    expect(inkWell.onTap, isNull);
+    await tester.tap(find.byKey(const ValueKey('pm-resume')));
+    await _flush(tester);
+    expect(find.byType(EditorPage), findsNothing);
   });
 
   testWidgets('项目管理页可以切换中英文', (tester) async {

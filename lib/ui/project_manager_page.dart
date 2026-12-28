@@ -39,7 +39,7 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   late final ProjectStore _store = widget.store ?? ProjectStore();
 
   List<ProjectInfo> _projects = const [];
-  bool _hasAutosave = false;
+  AutosaveStatus _autosaveStatus = AutosaveStatus.missing;
   bool _loading = true;
   String? _error;
 
@@ -63,11 +63,11 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   Future<void> _reload() async {
     try {
       final projects = await _store.listProjects();
-      final autosave = await _store.hasAutosave();
+      final autosave = await _store.autosaveStatus();
       if (!mounted) return;
       setState(() {
         _projects = projects;
-        _hasAutosave = autosave;
+        _autosaveStatus = autosave;
         _loading = false;
         _error = null;
       });
@@ -223,7 +223,7 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
               _header(),
               const SizedBox(height: 18),
               _heroCard(),
-              if (_hasAutosave) ...[
+              if (_autosaveStatus != AutosaveStatus.missing) ...[
                 const SizedBox(height: 12),
                 _resumeCard(),
               ],
@@ -457,12 +457,17 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   }
 
   Widget _resumeCard() {
+    final corrupted = _autosaveStatus == AutosaveStatus.corrupted;
+    final theme = Theme.of(context);
+    final iconColor = corrupted ? theme.colorScheme.error : const Color(0xFF7AB8FF);
+    final subtitleColor =
+        corrupted ? theme.colorScheme.error : const Color(0xFF8A9AB4);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         key: const ValueKey('pm-resume'),
         borderRadius: BorderRadius.circular(14),
-        onTap: _openResume,
+        onTap: corrupted ? null : _openResume,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
@@ -472,8 +477,7 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.restore_rounded,
-                  size: 20, color: Color(0xFF7AB8FF)),
+              Icon(Icons.restore_rounded, size: 20, color: iconColor),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -486,16 +490,21 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      L10n.t('上次退出前自动保存的工程',
-                          'Auto-saved project from your last session'),
-                      style: const TextStyle(
-                          fontSize: 10.5, color: Color(0xFF8A9AB4)),
+                      corrupted
+                          ? L10n.t('存档损坏，无法继续',
+                              'Auto-save is corrupted; cannot resume')
+                          : L10n.t('上次退出前自动保存的工程',
+                              'Auto-saved project from your last session'),
+                      style: TextStyle(fontSize: 10.5, color: subtitleColor),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded,
-                  size: 18, color: Color(0xFF6E7E96)),
+              Icon(Icons.chevron_right_rounded,
+                  size: 18,
+                  color: corrupted
+                      ? theme.disabledColor
+                      : const Color(0xFF6E7E96)),
             ],
           ),
         ),
