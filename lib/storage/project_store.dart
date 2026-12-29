@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path_provider/path_provider.dart';
 
@@ -250,27 +251,45 @@ class ProjectStore {
 
   /// 判断上次自动存档是否可用于恢复。
   ///
-  /// 这是 O(n) 全量解析（与首页 `listProjects` 解析每个工程同成本类别）：
-  /// 复用既有 [load] 完整读盘 + 解析，不另写一套解析。
+  /// 读盘 + 解析整体放在后台 isolate（[Isolate.run]）：主 isolate 只解析出目录
+  /// 绝对路径字符串传进去，isolate 内回传三态代码（int），不跨 isolate 传
+  /// `NodeGraph` 对象或枚举。这是 O(n) 全量解析，与首页 `listProjects` 解析
+  /// 每个工程同成本类别。
   /// - [AutosaveStatus.missing]：文件确实不存在；
   /// - [AutosaveStatus.usable]：解析成功且至少保留 1 个节点；
-  /// - [AutosaveStatus.corrupted]：**其余一切「打不开」**——非法 JSON / 非对象 /
-  ///   解析后节点为空，以及读盘本身失败（目录不可用、权限、IO 错误）。
-  ///
-  /// 注意 `corrupted` 的语义是「这份存档现在没法继续」，**不等于「文件内容一定是坏的」**：
-  /// 瞬时 IO 失败也会落到这里。所以界面文案写「不可用」，不写「损坏」。
-  /// 三态之外不新增第四态：首页对「恢复不了」的处理方式本来就相同。
+  /// - [AutosaveStatus.corrupted]：其余一切「打不开」——非法 JSON / 非对象 /
+  ///   解析后节点为空，读盘异常、isolate 派发或结果回传失败也落这里。
   Future<AutosaveStatus> autosaveStatus() async {
     try {
-      final f = await _file('__autosave');
-      if (!await f.exists()) return AutosaveStatus.missing;
-      final g = await load('__autosave');
-      return (g != null && g.nodes.isNotEmpty)
-          ? AutosaveStatus.usable
-          : AutosaveStatus.corrupted;
+      // 路径在主 isolate 用既有 `_file()` 算好（文件名净化与扩展名只有一处），
+      // isolate 里只拿绝对路径字符串，不重复实现命 name → path 的规则。
+      final path = (await _file('__autosave')).path;
+      final code = await Isolate.run(() => _inspectAutosaveAt(path));
+      return switch (code) {
+        1 => AutosaveStatus.usable,
+        0 => AutosaveStatus.missing,
+        _ => AutosaveStatus.corrupted,
+      };
     } catch (_) {
-      // 目录解析失败 / 读盘异常 / JSON 非法 / 结构不符，一律「现在恢复不了」。
+      // 目录解析失败 / 读盘异常 / JSON 非法 / 结构不符 / isolate 派发失败，
+      // 一律「现在恢复不了」。
       return AutosaveStatus.corrupted;
+    }
+  }
+
+  /// isolate 内执行：同步读文件 → `jsonDecode` → `NodeGraph.fromJson`，返回三态代码。
+  /// 0 = missing，1 = usable，2 = corrupted。入参是完整文件路径（可发送的 String）。
+  static int _inspectAutosaveAt(String path) {
+    final f = File(path);
+    if (!f.existsSync()) return 0;
+    try {
+      final raw = f.readAsStringSync();
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return 2;
+      final g = NodeGraph.fromJson(decoded);
+      return g.nodes.isNotEmpty ? 1 : 2;
+    } catch (_) {
+      return 2;
     }
   }
 

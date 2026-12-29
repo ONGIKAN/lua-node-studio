@@ -1,5 +1,59 @@
 # 更新日志
 
+## v1.7.16（补丁版，build 26）
+
+> **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**154 个用例全绿**）。**Android / 桌面真机未验证**：`Isolate.run` 在真机上的启动开销、1MB 以上存档在真机上的解析时间、`检查中…` 文案的排版与禁用态对比度，全部没走查。下面的耗时数字全部来自 **Linux x86 host 的 `flutter test` VM**，不是手机。
+
+### 这一版把上轮那个「没实测的尾巴」收了
+
+v1.7.15 为了判断存档能不能恢复，对 `__autosave.json` 做了一次全量解析，而这一步跑在**主 isolate** 上（首页 `_reload`）。当时自己标了「MB 级存档的阻塞时长未实测」。这一版先量，再改。
+
+### 先量：卡的是 `fromJson`，不是 `jsonDecode`
+
+方法：合成「端口全部合法、链接不会被剪掉」的图（节点全 `assign`，执行链 `out→in`，外加每条节点 2 条数据链），warmup 后跑 3 次取中位，`flutter test` VM / x86 host：
+
+| 节点 | 保留链接 | JSON 大小 | `jsonDecode` | `fromJson`（含 `pruneDanglingLinks`） | 合计 |
+|---|---|---|---|---|---|
+| 200 | 599 | 61 KB | 0.92 ms | 3.22 ms | **4.09 ms** |
+| 1000 | 2999 | 310 KB | 4.83 ms | 16.17 ms | **22.43 ms** |
+| 2000 | 5999 | 629 KB | 17.62 ms | 57.01 ms | **68.98 ms** |
+| 4000 | 11999 | 1.27 MB | 23.51 ms | 202.98 ms | **230.34 ms** |
+| 6000 | 17999 | 1.91 MB | 45.90 ms | 487.98 ms | **547.72 ms** |
+
+结论：**大头是 `pruneDanglingLinks` 的 O(L·N)**（`byId` 是线性扫，每条链接两次 `spec` 查表），`jsonDecode` 只占两三成。所以「只把 decode 挪走」没用，必须把**读盘 + 解析整段**挪出去。
+
+> 顺带记一个踩坑：合成器里链接字段若写成 `fromNode`/`toNode`（模型实际是 `from`/`to`），链接会被静默丢掉，`pruneDanglingLinks` 无事可做，测出来的耗时能小一档——第一版数字就是这么来的。
+
+### 再改：`autosaveStatus()` 整体搬到后台 isolate
+
+- 主 isolate 只做两件事：用既有 `_file('__autosave')` 算出**完整文件路径**（文件名净化与扩展名规则仍只有一处），把路径字符串交给 `Isolate.run`。
+- isolate 内：`existsSync` → `readAsStringSync` → `jsonDecode` → `NodeGraph.fromJson` → 判断 `nodes.isNotEmpty`，**只回传一个 int**（0 missing / 1 usable / 2 corrupted）。不跨 isolate 传 `NodeGraph`、不传枚举对象。
+- 任何异常都收敛到 `corrupted`：isolate 内读盘/解析抛错、主 isolate 侧目录解析失败、isolate 派发或结果回传失败，统一「现在恢复不了」。文案沿用 v1.7.15 的**「自动保存不可用，无法继续」**，不写「损坏」。
+- 三态语义不变：`usable` 仍要求 `nodes.isNotEmpty`，与编辑器 `restoreAutosave()` 的守护同口径（那层守护原样未动，两层防御都在）。
+
+### 首页新增「检查中」态
+
+`_autosaveStatus` 改成可空：`null` = 检查中。首帧渲染一张**不可点**的卡片，副标题 `检查中…` / `Checking…`，图标与箭头用 `theme.disabledColor`；解析回来后才切成 `usable`（可点、蓝色）/ `corrupted`（禁用、红色）/ `missing`（不显示卡片）。检查中与「损坏」是两条分支，不会闪成不可用。
+
+### 验证
+
+- `flutter analyze` → 退出码 1（info-only 基线行为，非缺陷），**0 error / 0 warning / 21 info**，与基线条数相同。
+- `flutter test` → 退出码 **0**，**154 个用例全绿**（基线 153 + 新增 1）。新增用例：「加载中：卡片先显示『检查中…』且不可点，解析完再切三态」（首帧断言卡片在 + `检查中…` 可见 + `InkWell.onTap == null`；推进后断言切到可用文案 + `onTap != null`）。
+- 既有 7 条存档用例语义不变，本轮全部走 isolate 路径：usable widget 1 条（可点 + 导航进 `EditorPage`）、corrupted widget 3 条（半截 JSON / 0 节点 / 非对象，均断言 `onTap == null` 且点按无导航）、store 层 3 条（missing / usable / corrupted，corrupted 内覆盖三种坏形状）。
+
+### 行为边界
+
+- **不变**：编辑器 `restoreAutosave()` 守护、图模型与工程 JSON 格式、写盘逻辑（仍非原子写）、golden 图、`listProjects` 的实现。
+- **变化**：`autosaveStatus()` 不再占用主 isolate；首页多一个「检查中」中间态；未加任何依赖（`dart:isolate` 随 SDK）。
+
+### 本轮没验证什么
+
+- **真机 isolate 开销**：`Isolate.run` 每次要起一个 isolate，Android 上启动/通信成本未测——如果它比解析本身还贵，小存档（几十 KB）反而可能比同步解析慢。这一点没有量过，不声称「一律更快」。
+- 1MB 以上存档在真机 / 桌面端的解析表现未测；上表是 x86 host 的 JIT 数字，真机 AOT + ARM 会不一样。
+- `检查中…` / `Checking…` 的排版、禁用态对比度未走查。
+- isolate 派发失败、结果回传失败两条路径只由代码 `catch` 覆盖，没有单独构造用例打穿。
+- 未打 APK / Windows zip；真机 / 桌面运行态未验。
+
 ## v1.7.15（补丁版，build 25）
 
 > **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**153 个用例全绿**）自动化回归；**真机 / 桌面端运行态未人工验证**。`en` 损坏文案的真机排版、禁用态红色对比度未走查；**MB 级大存档的解析耗时未实测**（只说成本类别与「项目列表」相同，不声称不卡）。

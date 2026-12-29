@@ -39,7 +39,8 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   late final ProjectStore _store = widget.store ?? ProjectStore();
 
   List<ProjectInfo> _projects = const [];
-  AutosaveStatus _autosaveStatus = AutosaveStatus.missing;
+  // null = 检查中（isolate 解析未返回）；非 null 为三态之一。
+  AutosaveStatus? _autosaveStatus;
   bool _loading = true;
   String? _error;
 
@@ -457,17 +458,34 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   }
 
   Widget _resumeCard() {
-    final corrupted = _autosaveStatus == AutosaveStatus.corrupted;
+    final status = _autosaveStatus;
+    final checking = status == null;
+    final corrupted = status == AutosaveStatus.corrupted;
     final theme = Theme.of(context);
-    final iconColor = corrupted ? theme.colorScheme.error : const Color(0xFF7AB8FF);
-    final subtitleColor =
-        corrupted ? theme.colorScheme.error : const Color(0xFF8A9AB4);
+    final neutral = theme.disabledColor;
+    final iconColor = checking
+        ? neutral
+        : corrupted
+            ? theme.colorScheme.error
+            : const Color(0xFF7AB8FF);
+    final subtitleColor = checking
+        ? neutral
+        : corrupted
+            ? theme.colorScheme.error
+            : const Color(0xFF8A9AB4);
+    final subtitle = checking
+        ? L10n.t('检查中…', 'Checking…')
+        : corrupted
+            ? L10n.t('自动保存不可用，无法继续',
+                'Auto-save is unavailable; cannot resume')
+            : L10n.t('上次退出前自动保存的工程',
+                'Auto-saved project from your last session');
     return Material(
       color: Colors.transparent,
       child: InkWell(
         key: const ValueKey('pm-resume'),
         borderRadius: BorderRadius.circular(14),
-        onTap: corrupted ? null : _openResume,
+        onTap: (checking || corrupted) ? null : _openResume,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
@@ -490,11 +508,7 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      corrupted
-                          ? L10n.t('自动保存不可用，无法继续',
-                              'Auto-save is unavailable; cannot resume')
-                          : L10n.t('上次退出前自动保存的工程',
-                              'Auto-saved project from your last session'),
+                      subtitle,
                       style: TextStyle(fontSize: 10.5, color: subtitleColor),
                     ),
                   ],
@@ -502,8 +516,8 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
               ),
               Icon(Icons.chevron_right_rounded,
                   size: 18,
-                  color: corrupted
-                      ? theme.disabledColor
+                  color: checking || corrupted
+                      ? neutral
                       : const Color(0xFF6E7E96)),
             ],
           ),

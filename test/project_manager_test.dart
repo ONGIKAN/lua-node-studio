@@ -282,6 +282,29 @@ void main() {
     expect(find.byType(EditorPage), findsOneWidget);
   });
 
+  testWidgets('加载中：卡片先显示「检查中…」且不可点，解析完再切三态', (tester) async {
+    await tester.runAsync(() => store.save('__autosave', _graph('未命名')));
+    tester.view.physicalSize = const Size(900, 3600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark(useMaterial3: true),
+      home: ProjectManagerPage(store: store),
+    ));
+    // 首帧：后台 isolate 尚未返回，处于检查中（不许闪成损坏 / 可点）。
+    await tester.pump();
+    expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
+    expect(find.text('检查中…'), findsOneWidget);
+    var inkWell =
+        tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
+    expect(inkWell.onTap, isNull);
+
+    await _flush(tester);
+    expect(find.text('上次退出前自动保存的工程'), findsOneWidget);
+    inkWell = tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
+    expect(inkWell.onTap, isNotNull);
+  });
+
   Future<void> pumpBrokenResume(WidgetTester tester, String body) async {
     await tester.runAsync(
         () => File('${tempDir.path}/__autosave.json').writeAsString(body));
