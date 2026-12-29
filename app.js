@@ -184,7 +184,7 @@
     dlTitle: "Free and open source — grab it",
     dlLead: "Download buttons always point to the latest release. All versions and checksums live on GitHub Releases.",
     dlAndroidMeta: "APK · ~53 MB",
-    dlVersionNote: "Since v1.7.15, the home screen checks whether the auto-save is actually usable before offering it: an unusable save shows a greyed-out card marked "unavailable; cannot resume" instead of letting you tap in and hit the error. Since v1.7.14, a structurally corrupted autosave also no longer overwrites your current canvas. The Android APK and Windows portable build are still the v1.7.0 artifacts for now — refreshed packages will follow.",
+    dlVersionNote: "Since v1.7.16, that check runs on a background isolate: the card shows "Checking…" (not tappable) first and only becomes tappable once the parse finishes, so a large autosave no longer stalls the home screen. Unusable saves still show a greyed-out card marked "unavailable; cannot resume". Since v1.7.14, a structurally corrupted autosave no longer overwrites your current canvas. The Android APK and Windows portable build are still the v1.7.0 artifacts for now — refreshed packages will follow.",
     dlAndroidP: "Works on Android 6.0+ (minSdk 24). Allow installing unknown apps when prompted.",
     dlAndroidBtn: "Download APK",
     dlAndroidTiny: "Use the latest release; older builds may lack the network permission required by the AI feature.",
