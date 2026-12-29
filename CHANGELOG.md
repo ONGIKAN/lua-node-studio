@@ -2,7 +2,7 @@
 
 ## v1.7.16（补丁版，build 26）
 
-> **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**154 个用例全绿**）。**Android / 桌面真机未验证**：`Isolate.run` 在真机上的启动开销、1MB 以上存档在真机上的解析时间、`检查中…` 文案的排版与禁用态对比度，全部没走查。下面的耗时数字全部来自 **Linux x86 host 的 `flutter test` VM**，不是手机。
+> **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**155 个用例全绿**）。**Android / 桌面真机未验证**：`Isolate.run` 在真机上的启动开销、1MB 以上存档在真机上的解析时间、`检查中…` 文案的排版与禁用态对比度，全部没走查。下面的耗时数字全部来自 **Linux x86 host 的 `flutter test` VM**，不是手机。
 
 ### 这一版把上轮那个「没实测的尾巴」收了
 
@@ -38,7 +38,7 @@ v1.7.15 为了判断存档能不能恢复，对 `__autosave.json` 做了一次�
 ### 验证
 
 - `flutter analyze` → 退出码 1（info-only 基线行为，非缺陷），**0 error / 0 warning / 21 info**，与基线条数相同。
-- `flutter test` → 退出码 **0**，**154 个用例全绿**（基线 153 + 新增 1）。新增用例：「加载中：卡片先显示『检查中…』且不可点，解析完再切三态」（首帧断言卡片在 + `检查中…` 可见 + `InkWell.onTap == null`；推进后断言切到可用文案 + `onTap != null`）。
+- `flutter test` → 退出码 **0**，**155 个用例全绿**（基线 153 + 新增 2）。新增用例：①「加载中：卡片先显示『检查中…』且不可点，解析完再切三态」；②「工程列表读取失败：存档卡片不停在『检查中…』，而是判为不可用」（REVIEW16 P2-2 补的回归）（首帧断言卡片在 + `检查中…` 可见 + `InkWell.onTap == null`；推进后断言切到可用文案 + `onTap != null`）。
 - 既有 7 条存档用例语义不变，本轮全部走 isolate 路径：usable widget 1 条（可点 + 导航进 `EditorPage`）、corrupted widget 3 条（半截 JSON / 0 节点 / 非对象，均断言 `onTap == null` 且点按无导航）、store 层 3 条（missing / usable / corrupted，corrupted 内覆盖三种坏形状）。
 
 ### 行为边界
@@ -53,6 +53,13 @@ v1.7.15 为了判断存档能不能恢复，对 `__autosave.json` 做了一次�
 - `检查中…` / `Checking…` 的排版、禁用态对比度未走查。
 - isolate 派发失败、结果回传失败两条路径只由代码 `catch` 覆盖，没有单独构造用例打穿。
 - 未打 APK / Windows zip；真机 / 桌面运行态未验。
+
+### 发布后订正（REVIEW16）
+
+tag `v1.7.16` 已推不改，以下两处以新 commit 更正，Release 正文同步：
+
+1. **P2-2 `_reload` 异常分支把卡片卡在「检查中…」**：`listProjects()` 先抛错时 `_autosaveStatus` 停在 `null`，检查中卡片与错误横幅并存且永远不可点。改为在 catch 里单独再问一次 `autosaveStatus()`（再失败才落 `corrupted`），并用「目录路径挂在普通文件下」构造真实抛错场景补 1 条 widget 用例；测试总数 154 → **155**。
+2. **P2-1 官网中文 `dlVersionNote` 漏跟 v1.7.16**：英文已写 isolate / 检查中态，中文仍停在 v1.7.15 的旧文案，而 `applyLang` 初始化会用字典覆盖内联 HTML——中文访客首屏看到的是旧说明。已同步为 v1.7.16 文案。
 
 ## v1.7.15（补丁版，build 25）
 

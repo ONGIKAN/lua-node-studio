@@ -73,10 +73,19 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
         _error = null;
       });
     } catch (e) {
+      // 列表读失败不代表「存档能不能用」也判不出来：单独再问一次状态，
+      // 免得卡片永远停在「检查中…」（REVIEW16 P2-2）。
+      AutosaveStatus autosave;
+      try {
+        autosave = await _store.autosaveStatus();
+      } catch (_) {
+        autosave = AutosaveStatus.corrupted;
+      }
       if (!mounted) return;
       setState(() {
         _loading = false;
         _error = e.toString();
+        _autosaveStatus = autosave;
       });
     }
   }

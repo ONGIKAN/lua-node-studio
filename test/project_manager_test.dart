@@ -368,4 +368,19 @@ void main() {
     expect(L10n.isEnglish, isFalse);
     expect(find.text('内置示例'), findsOneWidget);
   });
+
+  testWidgets('工程列表读取失败：存档卡片不停在「检查中…」，而是判为不可用', (tester) async {
+    // 目录路径挂在一个普通文件下面，list() 与存档读盘都会抛异常。
+    final blocker = File('${tempDir.path}/blocker')..writeAsStringSync('x');
+    final broken = ProjectStore(directory: Directory('${blocker.path}/sub'));
+
+    await _pumpManager(tester, broken);
+
+    expect(find.byKey(const ValueKey('pm-resume')), findsOneWidget);
+    expect(find.text('检查中…'), findsNothing);
+    expect(find.text('自动保存不可用，无法继续'), findsOneWidget);
+    final inkWell =
+        tester.widget<InkWell>(find.byKey(const ValueKey('pm-resume')));
+    expect(inkWell.onTap, isNull);
+  });
 }
