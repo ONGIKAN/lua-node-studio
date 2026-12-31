@@ -2,7 +2,7 @@
 
 Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实时生成 Lua 源码，并用内置 Lua 5.3 运行时直接执行、查看输出。同一份代码支持 **Android** 与 **Windows** 双平台。
 
-官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.16 (build 26)**；`installer/` 内现存上一版 v1.7.0 的安装包，v1.7.16 需按下方构建说明自行打包。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
+官网：[ongikan.github.io/lua-node-studio](https://ongikan.github.io/lua-node-studio/) ｜ 当前版本 **v1.7.17 (build 27)**；`installer/` 内现存上一版 v1.7.0 的安装包，v1.7.17 需按下方构建说明自行打包。界面支持 **中文 / English** 切换，并支持接入自定义 AI API（OpenAI 兼容）用对话直接生成节点图。
 
 ![Lua Node Studio 界面演示](docs/screenshot.jpg)
 
@@ -46,14 +46,14 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 ## 下载与安装
 
-两个平台的产物都发布在 [Releases](https://github.com/ONGIKAN/lua-node-studio/releases)；也可以在[官网](https://ongikan.github.io/lua-node-studio/)直接下载；仓库内 `installer/` 现存上一版 v1.7.0 的 Android 安装包，v1.7.16 安装包需按下方构建说明自行打包。
+两个平台的产物都发布在 [Releases](https://github.com/ONGIKAN/lua-node-studio/releases)；也可以在[官网](https://ongikan.github.io/lua-node-studio/)直接下载；仓库内 `installer/` 现存上一版 v1.7.0 的 Android 安装包，v1.7.17 安装包需按下方构建说明自行打包。
 
 ### Android
 
 | 项目 | 说明 |
 | --- | --- |
-| 产物命名 | `installer/lua_node_studio-v1.7.16-release.apk`（命名规则，构建后产出；本轮未打包该文件） |
-| 版本 | 1.7.16 (versionCode 26) |
+| 产物命名 | `installer/lua_node_studio-v1.7.17-release.apk`（命名规则，构建后产出；本轮未打包该文件） |
+| 版本 | 1.7.17 (versionCode 27) |
 | 包名 | `com.luanode.lua_node_studio` |
 | 现存包 | `installer/lua_node_studio-v1.7.0-release.apk`，约 53.6 MB（上一版） |
 
@@ -63,8 +63,8 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 
 | 项目 | 说明 |
 | --- | --- |
-| 产物命名 | Release 资产 `lua_node_studio-v1.7.16-windows-x64.zip`（命名规则，构建后产出；本轮未打包该文件，`installer/` 内也没有此 zip） |
-| 版本 | 1.7.16 |
+| 产物命名 | Release 资产 `lua_node_studio-v1.7.17-windows-x64.zip`（命名规则，构建后产出；本轮未打包该文件，`installer/` 内也没有此 zip） |
+| 版本 | 1.7.17 |
 | 系统要求 | Windows 10 / 11 x64 |
 | 打包方式 | 按下方「本地开发」的 `flutter build windows --release` 自行产出 |
 
