@@ -44,7 +44,7 @@
   <section class="hero">
     <div class="hero-copy">
       <div class="badge-row">
-        <span class="badge"><span class="dot"></span><span data-i18n="heroBadge">最新版本 · Android + Windows</span><span class="version-tag">v1.7.17</span></span>
+        <span class="badge"><span class="dot"></span><span data-i18n="heroBadge">最新版本 · Android + Windows</span><span class="version-tag">v1.7.18</span></span>
         <span class="badge ghost" data-i18n="heroLicense">开源 · MITNC-1.0</span>
       </div>
       <h1>
@@ -74,7 +74,7 @@
       <div class="stats">
         <div class="stat"><b>30</b><span data-i18n="statNodes">种节点，覆盖流程 / 数据 / 运算 / 控制 / 函数 / 模块</span></div>
         <div class="stat"><b>8</b><span data-i18n="statSamples">个内置算法示例，打开即运行</span></div>
-        <div class="stat"><b>162</b><span data-i18n="statTests">个自动化测试持续保证质量</span></div>
+        <div class="stat"><b>165</b><span data-i18n="statTests">个自动化测试持续保证质量</span></div>
         <div class="stat"><b>2</b><span data-i18n="statPlatforms">平台：Android 与 Windows</span></div>
       </div>
     </div>
@@ -229,7 +229,7 @@
         <p class="tiny" data-i18n="dlWinTiny">首次打开 Windows 应用时若出现 SmartScreen 提示，选择「更多信息 → 仍要运行」即可。</p>
       </article>
     </div>
-    <p class="tiny dl-note" data-i18n="dlVersionNote">v1.7.17 起：工程文件改成原子写——先写同目录临时文件并 flush，再 rename 覆盖目标；写一半崩溃时旧档仍然完整可读，启动时只清理自家命名规则内的临时残留。v1.7.16 起首页判断「这份自动保存能不能继续」挪到后台 isolate（卡片先显示「检查中…」不可点）；v1.7.14 起结构错乱的自动保存不再覆盖当前画布。Android APK 与 Windows 便携版目前仍为 v1.7.0 构建，新版安装包随后补上。</p>
+    <p class="tiny dl-note" data-i18n="dlVersionNote">v1.7.18 起：工程列表元数据（`__projects.json` 的读-改-写）整段进串行链，两个并发登记/删除/改名不再互相覆盖条目；v1.7.17 起：工程文件改成原子写——先写同目录临时文件并 flush，再 rename 覆盖目标；写一半崩溃时旧档仍然完整可读，启动时只清理自家命名规则内的临时残留。v1.7.16 起首页判断「这份自动保存能不能继续」挪到后台 isolate（卡片先显示「检查中…」不可点）；v1.7.14 起结构错乱的自动保存不再覆盖当前画布。Android APK 与 Windows 便携版目前仍为 v1.7.0 构建，新版安装包随后补上。</p>
     <p class="download-all"><a href="https://github.com/ONGIKAN/lua-node-studio/releases" target="_blank" rel="noopener"><span data-i18n="dlAll">查看全部版本与更新日志</span> →</a></p>
   </section>
 
