@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -265,6 +267,98 @@ void main() {
           store.save('p1', g), throwsA(isA<FileSystemException>()));
 
       // 兜底失败：目标旧档未被破坏，临时文件已清理。
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('并发：register + forget 串行临界区不丢条目', () async {
+      final dir =
+          Directory.systemTemp.createTempSync('p18_meta_race_register_forget_');
+      final store = ProjectStore(directory: dir);
+      final oldG = NodeGraph(name: 'X')
+        ..nodes.add(GraphNode(id: 'x1', type: 'start', pos: Offset.zero));
+      await store.save('X', oldG);
+      await store.registerProject('X', name: 'X展示名');
+
+      // 屏障固定交错：第一个 op 读完 meta 后停住，再放开第二个 op 入队。
+      final barrier = Completer<void>();
+      store.metaBarrier = barrier;
+
+      final forgetF = store.forgetProject('X');
+      final registerF = store.registerProject('Y', name: 'Y展示名');
+      barrier.complete();
+      await Future.wait([forgetF, registerF]);
+
+      final meta = jsonDecode(
+              await File('${dir.path}/__projects.json').readAsString())
+          as Map<String, dynamic>;
+      expect(meta.keys, ['Y']);
+      expect((meta['Y'] as Map<String, dynamic>)['name'], 'Y展示名');
+
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('并发：rename(X→Y) + forget(X) 交错不丢 Y', () async {
+      final dir =
+          Directory.systemTemp.createTempSync('p18_meta_race_rename_forget_');
+      final store = ProjectStore(directory: dir);
+      final oldG = NodeGraph(name: 'X')
+        ..nodes.add(GraphNode(id: 'x1', type: 'start', pos: Offset.zero));
+      await store.save('X', oldG);
+      await store.registerProject('X', name: 'X展示名');
+
+      final barrier = Completer<void>();
+      store.metaBarrier = barrier;
+
+      // rename 先入队，在串行临界区内完成存图/删旧/改 meta；forget 随后串行执行。
+      final renameF = store.renameProject('X', 'Y');
+      final forgetF = store.forgetProject('X');
+      barrier.complete();
+      final renamed = await renameF;
+      await forgetF;
+
+      expect(renamed, 'Y');
+      final infos = await store.listProjects();
+      expect(infos.map((i) => i.fileName), ['Y']);
+      expect(await File('${dir.path}/Y.json').exists(), isTrue);
+      expect(await File('${dir.path}/X.json').exists(), isFalse);
+
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('并发：元数据落盘失败不堵后续写入，且不向调用方抛错', () async {
+      final dir = Directory.systemTemp.createTempSync('p18_meta_fail_isolate_');
+      final store = _InterruptibleTempStore(dir);
+
+      // 第一个 op 持久化抛错：按旧口径静默吞掉，register 不向调用方抛错。
+      store.throwOnTempWrite = true;
+      await store.registerProject('X', name: 'X展示名');
+
+      // 链上失败不堵后续写入：第二个 op 正常落盘可读。
+      store.throwOnTempWrite = false;
+      await store.registerProject('Y', name: 'Y展示名');
+      await store.flushPendingWrites();
+
+      final meta = jsonDecode(
+              await File('${dir.path}/__projects.json').readAsString())
+          as Map<String, dynamic>;
+      expect(meta.keys, ['Y']);
+      expect((meta['Y'] as Map<String, dynamic>)['name'], 'Y展示名');
+
       final leftover = await dir
           .list()
           .where((e) => e is File && e.path.endsWith('.tmp'))

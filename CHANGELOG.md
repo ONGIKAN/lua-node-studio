@@ -1,5 +1,39 @@
 # 更新日志
 
+## v1.7.18+28 — 2027-01-01
+
+### 收掉「元数据读-改-写在串行链之外」这条边界
+
+上一版把 `__projects.json` 的落盘接进了串行链，但**读**还在链外：`registerProject` / `forgetProject` / `renameProject` 都是「先读 meta → 改 → 再排队写」。两个并发调用会各自读到同一份旧快照，后落盘的把先落盘的整份覆盖掉，条目直接消失——文件还在，列表里没了。
+
+最危险的是 `forget(X)` 撞 `rename(X→Y)`：rename 存完 `Y.json`、删掉 `X.json`、把 meta 改成 `{Y}`；forget 拿着「还有 X」的旧快照写回 `{}`，`Y` 条目丢了，磁盘上却有 `Y.json`。用户在列表里看不到自己刚改名的工程。
+
+### 改了什么
+
+- `lib/storage/project_store.dart`：三个入口的**整段读-改-写**收进既有 `_serialize` 串行链，与 `saveSetting` 同一范式——**没有另起一套互斥**。`_serialize` 的令牌（`_writeSeq`）、空闲直执行、排队分支、链尾 `onError` 吞错、`whenComplete` 只在末位令牌复位 `_writePending`，一条都没改。
+- 拆出两个**非序列化**助手：`_persistMeta(meta)`（原先的 `_writeProjectMeta` 就是「序列化 + 持久化」绑在一起，链内再调会二次排队）、`_saveUnserialized(name, graph)`（`save` 的链内版本）。链内只允许调这两个，`load` / `delete` / `uniqueFileName` 已核全都不含 `_serialize`——所以不会出现「当前 op 等自己排的队」这种自死锁。
+- `forgetProject` 把文件删除也放进了临界区（原来是删文件在链外、改 meta 在链内）。
+- `renameProject` 的早返回口径不变：`trimmed` 为空、读盘损坏、图不存在仍返回 `null`；成功仍返回新文件名。
+- 写失败口径**与旧实现完全一致**：`_persistMeta` 抛错由各入口闭包内的 `catch (_)` 静默吞掉，不向调用方抛（旧 `_writeProjectMeta` 就是这个口径）。用例 C 用临时写抛错的 seam 实测过：`registerProject` 不抛、紧随其后的第二个 op 正常落盘。
+- **`__projects.json` 的原子写：维持不变**。它本来就调 `_atomicWrite(_metaStem, …)`，临时文件名 `.___projects.json.tmp` 命中既有的 `._` 前缀 + `.json.tmp` 后缀清理规则，内层 `__projects` 非空不会被误删；一致性问题不存在，本轮没有新增第二条写路径。
+
+### 怎么验证
+
+- `flutter test --concurrency=1` → **+165 All tests passed**，exit 0；`flutter test` 默认并行 ×3 均 165 绿（我另在主管侧独立复跑过串行与并行）。
+- `flutter analyze` → **21 info / 0 warning / 0 error**，exit 1（info-only 是基线行为，21 条全是 material import 弃用）。
+- 测试 **162 → 165**（robustness 33 → 36），逐文件 `grep -c "test(\|testWidgets("` 求和 165 与实跑一致。
+- 新增三条（`test/robustness_test.dart`）：
+  - T18-A「并发：register + forget 串行临界区不丢条目」——屏障卡在「读完 meta、改之前」，两个调用同时发起；断言 `__projects.json` 只剩 `['Y']` 且 `Y` 的展示名正确、无 `.tmp` 残留。
+  - T18-B「并发：rename(X→Y) + forget(X) 交错不丢 Y」——断言返回 `Y`、列表只剩 `Y`、`Y.json` 在、`X.json` 已删、无 `.tmp`。
+  - T18-C「并发：元数据落盘失败不堵后续写入，且不向调用方抛错」——注入临时写抛错，断言不抛、后续 op 正常落盘、`flushPendingWrites()` 正常完成。
+- **反证（这条是关键）**：把三个入口的方法体单独回退成「链外读、只排队落盘」的旧语义（保留新 seam 与助手，否则只是编译不过，证明不了丢数据），在同一个测试文件上跑：T18-A 红（期望 `['Y']`，实际 `[]`）、T18-B 红（期望 `'Y'`，实际 `null`）。**这两条是真的会在旧语义下丢条目/丢结果的用例，不是「跑两次没出错」的伪并发测试。** 实验后已恢复新实现，恢复件与备份 `diff` 一致。
+
+### 已知边界与未验证
+
+- 串行链只保证**同一个 `ProjectStore` 实例**内的顺序；两个实例同时写同一目录**仍然没有全局锁**（最后完成者胜）。这是上一版就在 CHANGELOG 里写明的边界，本轮没有扩大，也没有被本轮修掉。
+- `flushPendingWrites()` 等的是「调用那一刻的链尾」，调用之后才入队的写不在等待集内——它作为「读盘前排水」的语义如此，不是通用屏障。
+- **未验证**：Windows 真机 / 桌面端并发落盘时序；两个 `ProjectStore` 实例同目录竞争；>2 并发 op 的压测；en 文案；打包产物（APK / Windows zip 未打）；`File.rename` 覆盖语义沿用 v1.7.17 时的 SDK 3.14.3 源码结论，本轮未重核。
+
 ## v1.7.17+27 — 2026-12-31
 
 **工程文件改成原子写：先写同目录临时文件并 flush，再 rename 覆盖目标。**

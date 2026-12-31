@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -109,6 +110,11 @@ class ProjectStore {
   @visibleForTesting
   bool debugForceRenameFailure = false;
 
+  /// 测试注入：元数据临界区屏障。读完 `__projects.json` 后、改 meta 之前等待其
+  /// 释放，用于在并发用例里固定交错顺序；生产路径始终为 `null`，不产生等待。
+  @visibleForTesting
+  Completer<void>? metaBarrier;
+
   /// 原子写：同目录临时文件全量写入后，rename 覆盖目标。
   ///
   /// - 临时文件：`._<safe>.json.tmp`（与目标同目录、同卷）；
@@ -180,7 +186,11 @@ class ProjectStore {
   }
 
   Future<void> save(String name, NodeGraph graph) =>
-      _serialize(() => _atomicWrite(name, jsonEncode(graph.toJson())));
+      _serialize(() => _saveUnserialized(name, graph));
+
+  /// 非序列化保存工程图（只在 `_serialize` 闭包内部调用；不再二次排队，避免自死锁）。
+  Future<void> _saveUnserialized(String name, NodeGraph graph) =>
+      _atomicWrite(name, jsonEncode(graph.toJson()));
 
   /// 读取工程文件。
   ///
@@ -241,14 +251,10 @@ class ProjectStore {
     }
   }
 
-  Future<void> _writeProjectMeta(Map<String, dynamic> meta) async {
-    try {
-      await _serialize(
-          () => _atomicWrite(_metaStem, jsonEncode(meta)));
-    } catch (_) {
-      // 元数据写失败不影响工程本身的读写
-    }
-  }
+  /// 非序列化持久化元数据（只在 `_serialize` 闭包内部调用；不再二次排队，避免
+  /// 自死锁）。写失败的静默口径由各入口闭包内的 `catch (_)` 兜底，与旧实现一致。
+  Future<void> _persistMeta(Map<String, dynamic> meta) =>
+      _atomicWrite(_metaStem, jsonEncode(meta));
 
   /// 读取工程；文件损坏或不存在时返回 `null`（调用方按「打不开」处理）。
   Future<NodeGraph?> safeLoad(String name) async {
@@ -301,59 +307,96 @@ class ProjectStore {
   }
 
   /// 登记/更新一个用户工程在项目列表里的展示名与更新时间。
-  Future<void> registerProject(String fileName, {required String name}) async {
-    final meta = await _readProjectMeta();
-    meta[fileName] = {
-      'name': name,
-      'updatedAt': DateTime.now().toIso8601String(),
-    };
-    await _writeProjectMeta(meta);
-  }
+  ///
+  /// 读-改-写整体进串行链；落盘失败按旧口径静默吞掉，不向调用方抛错。
+  Future<void> registerProject(String fileName, {required String name}) =>
+      _serialize(() async {
+        final meta = await _readProjectMeta();
+        await metaBarrier?.future;
+        meta[fileName] = {
+          'name': name,
+          'updatedAt': DateTime.now().toIso8601String(),
+        };
+        try {
+          await _persistMeta(meta);
+        } catch (_) {
+          // 元数据写失败不影响工程本身的读写，口径同旧实现
+        }
+      });
 
   /// 删除工程文件与它的元数据。
-  Future<void> forgetProject(String fileName) async {
-    await delete(fileName);
-    final meta = await _readProjectMeta();
-    meta.remove(fileName);
-    await _writeProjectMeta(meta);
-  }
+  ///
+  /// 文件删除 + 读-改-写整体进串行链；元数据落盘失败静默吞掉。
+  Future<void> forgetProject(String fileName) =>
+      _serialize(() async {
+        await delete(fileName);
+        final meta = await _readProjectMeta();
+        await metaBarrier?.future;
+        meta.remove(fileName);
+        try {
+          await _persistMeta(meta);
+        } catch (_) {
+          // 元数据写失败不影响工程本身的读写，口径同旧实现
+        }
+      });
 
   /// 重命名工程：同时改文件名、JSON 内的图名和元数据。
-  Future<String?> renameProject(String fileName, String newName) async {
-    final trimmed = newName.trim();
-    if (trimmed.isEmpty) return null;
-    final target = await uniqueFileName(trimmed);
-    if (target == fileName) {
-      // 只是改图名
-      NodeGraph? g;
-      try {
-        g = await load(fileName);
-      } catch (_) {
-        return null;
-      }
-      if (g != null) {
+  ///
+  /// 整段临界区进串行链；读盘损坏 / 图不存在仍按旧口径早返回 `null`。
+  Future<String?> renameProject(String fileName, String newName) =>
+      _serialize(() async {
+        final trimmed = newName.trim();
+        if (trimmed.isEmpty) return null;
+        final target = await uniqueFileName(trimmed);
+        if (target == fileName) {
+          // 只是改图名
+          NodeGraph? g;
+          try {
+            g = await load(fileName);
+          } catch (_) {
+            return null;
+          }
+          if (g != null) {
+            g.name = trimmed;
+            await _saveUnserialized(fileName, g);
+          }
+          final meta = await _readProjectMeta();
+          await metaBarrier?.future;
+          meta[fileName] = {
+            'name': trimmed,
+            'updatedAt': DateTime.now().toIso8601String(),
+          };
+          try {
+            await _persistMeta(meta);
+          } catch (_) {
+            // 元数据写失败静默吞掉，口径同旧实现
+          }
+          return fileName;
+        }
+        NodeGraph? g;
+        try {
+          g = await load(fileName);
+        } catch (_) {
+          return null;
+        }
+        if (g == null) return null;
         g.name = trimmed;
-        await save(fileName, g);
-      }
-      await registerProject(fileName, name: trimmed);
-      return fileName;
-    }
-    NodeGraph? g;
-    try {
-      g = await load(fileName);
-    } catch (_) {
-      return null;
-    }
-    if (g == null) return null;
-    g.name = trimmed;
-    await save(target, g);
-    await delete(fileName);
-    final meta = await _readProjectMeta();
-    meta.remove(fileName);
-    await _writeProjectMeta(meta);
-    await registerProject(target, name: trimmed);
-    return target;
-  }
+        await _saveUnserialized(target, g);
+        await delete(fileName);
+        final meta = await _readProjectMeta();
+        await metaBarrier?.future;
+        meta.remove(fileName);
+        meta[target] = {
+          'name': trimmed,
+          'updatedAt': DateTime.now().toIso8601String(),
+        };
+        try {
+          await _persistMeta(meta);
+        } catch (_) {
+          // 元数据写失败静默吞掉，口径同旧实现
+        }
+        return target;
+      });
 
   /// 把一段 JSON 文本导入成工程，返回文件名；JSON 非法时抛出 [FormatException]。
   Future<String> importJson(String raw, {String? name}) async {
