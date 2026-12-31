@@ -184,7 +184,7 @@
     dlTitle: "Free and open source — grab it",
     dlLead: "Download buttons always point to the latest release. All versions and checksums live on GitHub Releases.",
     dlAndroidMeta: "APK · ~53 MB",
-    dlVersionNote: "Since v1.7.17, project files are written atomically: content goes to a same-directory temp file (flushed) and then renames over the target, so a crash mid-write leaves the previous file intact and readable; startup only cleans temp leftovers that match our own naming rule. Since v1.7.16 the autosave usability check runs on a background isolate (the card shows "Checking…" and is not tappable first); since v1.7.14 a structurally corrupted autosave no longer overwrites your canvas. The Android APK and Windows portable build are still the v1.7.0 artifacts for now — refreshed packages will follow.",
+    dlVersionNote: 'Since v1.7.17, project files are written atomically: content goes to a same-directory temp file (flushed) and then renames over the target, so a crash mid-write leaves the previous file intact and readable; startup only cleans temp leftovers that match our own naming rule. Since v1.7.16 the autosave usability check runs on a background isolate (the card shows “Checking…” and is not tappable first); since v1.7.14 a structurally corrupted autosave no longer overwrites your canvas. The Android APK and Windows portable build are still the v1.7.0 artifacts for now — refreshed packages will follow.',
     dlAndroidP: "Works on Android 6.0+ (minSdk 24). Allow installing unknown apps when prompted.",
     dlAndroidBtn: "Download APK",
     dlAndroidTiny: "Use the latest release; older builds may lack the network permission required by the AI feature.",
