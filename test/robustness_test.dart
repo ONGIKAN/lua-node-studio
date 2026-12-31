@@ -34,6 +34,30 @@ class _FailingStore extends ProjectStore {
       throw const FileSystemException('disk full');
 }
 
+/// 可在临时文件写入 seam 上模拟写入中断的 store。
+class _InterruptibleTempStore extends ProjectStore {
+  _InterruptibleTempStore(Directory dir) : super(directory: dir);
+
+  bool throwOnTempWrite = false;
+
+  @override
+  Future<void> writeTempForAtomic(File tmp, String content) async {
+    if (throwOnTempWrite) {
+      throw const FileSystemException('simulated write interruption');
+    }
+    await super.writeTempForAtomic(tmp, content);
+  }
+}
+
+/// 兜底覆盖写 seam 抛错的 store，用于模拟「rename 失败且兜底写也失败」。
+class _FailingFallbackStore extends ProjectStore {
+  _FailingFallbackStore(Directory dir) : super(directory: dir);
+
+  @override
+  Future<void> writeFallbackForAtomic(File target, String content) =>
+      throw const FileSystemException('simulated fallback write failure');
+}
+
 void main() {
   setUp(() => L10n.setLanguage(AppLanguage.zh));
   tearDown(() => L10n.setLanguage(AppLanguage.zh));
@@ -101,6 +125,151 @@ void main() {
       await f.writeAsString('{这不是合法 JSON');
       await expectLater(
           store.load('broken'), throwsA(isA<FormatException>()));
+      dir.deleteSync(recursive: true);
+    });
+
+    test('原子写：正常保存往返一致，目录无临时残留', () async {
+      final dir = Directory.systemTemp.createTempSync('p17_atomic_roundtrip_');
+      final store = ProjectStore(directory: dir);
+      final g = NodeGraph(name: '往返')
+        ..nodes.add(GraphNode(id: 'start', type: 'start', pos: Offset.zero));
+      await store.save('p1', g);
+
+      final back = await store.load('p1');
+      expect(back?.name, '往返');
+      expect(back?.nodes.map((n) => n.id), ['start']);
+
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('原子写：临时写入中断后旧档完整可读，无临时残留', () async {
+      final dir = Directory.systemTemp.createTempSync('p17_atomic_interrupt_');
+      final store = _InterruptibleTempStore(dir);
+      final oldG = NodeGraph(name: '旧档')
+        ..nodes.add(GraphNode(id: 'old', type: 'start', pos: Offset.zero));
+      await store.save('p1', oldG);
+
+      final newG = NodeGraph(name: '新档')
+        ..nodes.add(GraphNode(id: 'new', type: 'start', pos: Offset.zero));
+      store.throwOnTempWrite = true;
+      await expectLater(
+          store.save('p1', newG), throwsA(isA<FileSystemException>()));
+
+      final back = await store.load('p1');
+      expect(back?.name, '旧档');
+      expect(back?.nodes.map((n) => n.id), ['old']);
+
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('原子写：首次访问懒清理只删自家临时文件，保留用户文件', () async {
+      final dir = Directory.systemTemp.createTempSync('p17_atomic_cleanup_');
+      await File('${dir.path}/._p1.json.tmp').writeAsString('stale');
+      await File('${dir.path}/other.json').writeAsString('{}');
+      await File('${dir.path}/p1.json').writeAsString('{}');
+
+      final store = ProjectStore(directory: dir);
+      await store.directoryPath(); // 触发 _dir() 懒清理
+
+      expect(File('${dir.path}/._p1.json.tmp').existsSync(), isFalse);
+      expect(File('${dir.path}/other.json').existsSync(), isTrue);
+      expect(File('${dir.path}/p1.json').existsSync(), isTrue);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('原子写：并发保存串行排队不叠写，最终为后写者内容', () async {
+      final dir = Directory.systemTemp.createTempSync('p17_atomic_concurrent_');
+      final store = ProjectStore(directory: dir);
+      final a = NodeGraph(name: 'A')
+        ..nodes.add(GraphNode(id: 'a', type: 'start', pos: Offset.zero));
+      final b = NodeGraph(name: 'B')
+        ..nodes.add(GraphNode(id: 'b', type: 'start', pos: Offset.zero));
+
+      await Future.wait([store.save('p1', a), store.save('p1', b)]);
+
+      final back = await store.load('p1');
+      expect(back?.name, 'B');
+      expect(back?.nodes.map((n) => n.id), ['b']);
+
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('原子写：元数据与设置往返一致，无临时残留', () async {
+      final dir = Directory.systemTemp.createTempSync('p17_atomic_meta_');
+      final store = ProjectStore(directory: dir);
+      await store.save('p1', NodeGraph(name: '工程一'));
+      await store.registerProject('p1', name: '展示名');
+      final infos = await store.listProjects();
+      expect(infos.single.name, '展示名');
+
+      await store.saveSetting('language', 'zh');
+      expect(await store.loadSetting('language'), 'zh');
+
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('原子写：rename 失败退化为兜底覆盖写成功，不抛异常且新档可读', () async {
+      final dir = Directory.systemTemp.createTempSync('p17_atomic_fallback_ok_');
+      final store = ProjectStore(directory: dir);
+      final oldG = NodeGraph(name: '旧档')
+        ..nodes.add(GraphNode(id: 'old', type: 'start', pos: Offset.zero));
+      await store.save('p1', oldG);
+
+      final newG = NodeGraph(name: '新档')
+        ..nodes.add(GraphNode(id: 'new', type: 'start', pos: Offset.zero));
+      store.debugForceRenameFailure = true;
+
+      // 兜底写成功：不抛异常，正常返回。
+      await store.save('p1', newG);
+
+      final back = await store.load('p1');
+      expect(back?.name, '新档');
+      expect(back?.nodes.map((n) => n.id), ['new']);
+
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('原子写：rename 失败且兜底写也失败，上抛兜底异常', () async {
+      final dir = Directory.systemTemp.createTempSync('p17_atomic_fallback_fail_');
+      final store = _FailingFallbackStore(dir);
+      store.debugForceRenameFailure = true;
+      final g = NodeGraph(name: 'x')
+        ..nodes.add(GraphNode(id: 'n', type: 'start', pos: Offset.zero));
+
+      await expectLater(
+          store.save('p1', g), throwsA(isA<FileSystemException>()));
+
+      // 兜底失败：目标旧档未被破坏，临时文件已清理。
+      final leftover = await dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.tmp'))
+          .toList();
+      expect(leftover, isEmpty);
       dir.deleteSync(recursive: true);
     });
 

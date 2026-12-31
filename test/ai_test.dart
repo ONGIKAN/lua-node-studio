@@ -9,6 +9,20 @@ import 'package:lua_node_studio/storage/project_store.dart';
 import 'package:lua_node_studio/ui/project_manager_page.dart';
 import 'dart:io';
 
+/// 交替放行真实异步与 pump，直到 [finder] 命中或超时；超时直接 fail（不是静默跳过）。
+Future<void> pumpUntilFound(WidgetTester tester, Finder finder,
+    {Duration timeout = const Duration(seconds: 8)}) async {
+  final end = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(end)) {
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    });
+    await tester.pump(const Duration(milliseconds: 16));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  fail('等待超时：${finder.toString()} 在 ${timeout.inSeconds}s 内没有出现');
+}
+
 class _FakeTransport implements AiTransport {
   _FakeTransport(this.reply);
 
@@ -279,12 +293,7 @@ void main() {
     expect(transport.lastConfig?.model, 'test-model');
 
     await tester.tap(find.byKey(const ValueKey('ai-open-graph')));
-    for (int i = 0; i < 20; i++) {
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await tester.pump(const Duration(milliseconds: 300));
+    await pumpUntilFound(tester, find.textContaining('Lua 代码'));
 
     expect(find.textContaining('Lua 代码'), findsWidgets);
 
@@ -427,11 +436,7 @@ void main() {
       debugShowCheckedModeBanner: false,
       home: AiChatPage(store: store, initialConfig: cfg, transport: transport),
     ));
-    for (int i = 0; i < 25; i++) {
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
+    await pumpUntilFound(tester, find.textContaining('已恢复上次的 AI 对话'));
 
     expect(find.textContaining('已恢复上次的 AI 对话'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai-open-graph')), findsOneWidget);

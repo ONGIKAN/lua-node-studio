@@ -50,7 +50,10 @@ class AiSessionStore {
   static const String _key = 'ai.session';
   static const int _maxEntries = 60;
 
+  /// 读会话前先等上一次落盘排干：页面 dispose 触发的保存不 await，
+  /// 立刻重进时直接读会读到旧值（测试里表现为「恢复不出上次对话」）。
   Future<AiSessionData> load() async {
+    await store.flushPendingWrites();
     final raw = await store.loadSetting(_key);
     if (raw == null || raw.trim().isEmpty) return AiSessionData.empty;
     try {

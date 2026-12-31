@@ -1,5 +1,57 @@
 # 更新日志
 
+## v1.7.17+27 — 2026-12-31
+
+**工程文件改成原子写：先写同目录临时文件并 flush，再 rename 覆盖目标。**
+
+挂了十几轮的非原子写盘这轮做完了。之前 `save` / `__projects.json` / `__settings.json` 三处都是直接 `writeAsString` 盖在原文件上——写到一半断电或进程被杀，就是一个半截 JSON，用户的工程直接变成「损坏」。
+
+### 改了什么
+
+- **`lib/storage/project_store.dart`**（`+151 / -10`）：
+  - `_atomicWrite(name, content)`：写 `._<safe>.json.tmp`（与目标同目录同卷）→ `flush: true` → `rename` 覆盖目标。**rename 生效前目标文件完全不被触碰**，写一半崩了旧档还在、还能读。
+  - rename 失败退化为直接覆盖写（老路径）并删临时文件；**兜底成功则正常返回**（留一条 `debugPrint`），兜底也失败才把兜底那次异常上抛，不隐瞒。
+  - `_cleanupTempFiles`：首次访问目录时懒清理一次，**只认 `._` 前缀 + `.json.tmp` 后缀、且去前后缀后非空**的文件；用户的 `*.json`、`__projects.json`、`__settings.json`、`__autosave.json` 一律不碰。
+  - `_serialize`：写操作串行链 + 在途令牌。空闲时直接执行、不额外跳 microtask；有在途写才排队；只有最后一个完成才清 pending，并发入队仍严格串行。链上某次失败不污染后续。
+  - 三处落盘全部接入：`save`、`_writeProjectMeta`、`saveSetting`（读-改-写整体进链，避免并发时后写者用旧值覆盖）。
+- **`lib/ai/ai_session_store.dart`**（`+3 / 0`）：`load()` 前先 `await store.flushPendingWrites()`。这是本轮抓出来的**真实产品竞态**：页面 `dispose()` 触发的会话落盘不能 await，紧接着重新进入 AI 对话页时，一次性 `initState` 读盘会读到上一次写的旧值——表现为「上次的对话没恢复」。先排水再读，比「读空就重试」的猜时间做法确定。
+- 未新增依赖、未改工程 JSON 格式与公开 API 语义、未动 golden / LICENSE / NOTICE。
+
+### Dart `File.rename` 在 Windows 上的覆盖语义（先查清再动手）
+
+- `dart:io` 的 `File.rename` 最终走 `runtime/bin/file_win.cc` 的 `RenameHelper`，flags 是 `MOVEFILE_WRITE_THROUGH | MOVEFILE_REPLACE_EXISTING`（源码核过 dart-lang/sdk tag `3.14.3` 该文件 `:781-820`）——**覆盖已存在文件是 WinAPI 的显式语义**，不是「先删后改」。
+- 边界如实记：NTFS 同卷是元数据级原子替换；FAT/exFAT 不保证；跨卷 rename 会失败（本仓临时文件与目标同目录，不跨卷）。**Windows 真机没跑过**，所以代码带失败兜底。
+
+### 怎么验证
+
+- `flutter test`（默认并行）连跑 3 次：`+162: All tests passed!`，三次 exit 0；`flutter test --concurrency=1`：`+162` exit 0。
+- `flutter analyze`：0 error / 0 warning / **21 info**（全部是基线既有的 material import 弃用提示），退出码 1 是 info-only 的基线行为。
+- 测试数双对：`grep -c "test(\|testWidgets(" test/*.dart` 逐文件求和 **= 162**，与实跑 `+162` 相等（基线 155 + 7）。
+- 新增用例（`test/robustness_test.dart` 26 → 33）：
+  1. 正常保存往返、目录无 `.tmp` 残留；
+  2. 写入中断（seam 抛错）后旧档仍完整可读、无残留；
+  3. 启动清理只删自家 `._*.json.tmp`，用户 `other.json` 与工程文件保留；
+  4. 并发两个 `save` 串行不叠、最终为后写者内容；
+  5. 元数据 / 设置往返；
+  6. rename 失败兜底覆盖写成功：`save` 不抛、新档可读、无 `.tmp`；
+  7. rename 与兜底写都失败：上抛兜底异常、无 `.tmp`。
+- 286/436 两条既有 AI widget 用例的等待方式从「固定泵 N 轮」改成条件等待 `pumpUntilFound`（交替 `runAsync` + `pump`，命中即返回、8s 超时 `fail`）——**断言与场景一行未改**，只是不再用固定轮次猜异步完成时间。
+
+### 行为边界
+
+- 原子承诺的边界是 **rename**：崩溃发生在 rename 之前 → 目标仍是旧档；rename 之后 → 目标是新档。临时文件可能残留，下次启动按规则清掉。
+- `flush: true` 保证 tmp 内容在 rename 前落到介质（这是 PLAN17 明确要求的，也是本轮坚持不放宽的点）。
+- 串行链只保证**同一 `ProjectStore` 实例**内的写顺序；两个实例同时写同一目录**没有全局锁**（已知限制，写入同一目标时最后完成者胜）。
+
+### 本轮没验证什么
+
+- **Windows 真机 rename 覆盖行为**（源码已核，真机未跑）；真实断电 / 杀进程留下半截临时文件的现场；FAT/exFAT 上的原子性；目录项 fsync（Dart 无此 API）。
+- 跨 `ProjectStore` 实例并发写同一目录的互斥未做。
+- 1MB 以上工程在真机上的写盘耗时未测。
+- en 模式文案排版、`检查中…` 禁用态对比度仍未走查（上轮遗留）。
+- rename 失败兜底路径只有 seam 注入用例，没在只读目录 / 真实写失败现场验过。
+- 未打 APK / Windows 包。
+
 ## v1.7.16（补丁版，build 26）
 
 > **未验证说明**：本版通过 `flutter analyze`（0 error / 0 warning / 21 info，info 为基线既有弃用提示）与 `flutter test`（**155 个用例全绿**）。**Android / 桌面真机未验证**：`Isolate.run` 在真机上的启动开销、1MB 以上存档在真机上的解析时间、`检查中…` 文案的排版与禁用态对比度，全部没走查。下面的耗时数字全部来自 **Linux x86 host 的 `flutter test` VM**，不是手机。

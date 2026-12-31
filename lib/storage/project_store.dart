@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/graph.dart';
@@ -17,6 +18,23 @@ class ProjectStore {
   final Directory? _overrideDir;
   Directory? _cached;
 
+  /// 写操作串行化链：后一次写排队在前一次完成后执行，不叠写、不丢写。
+  /// 链尾 Future，仅在 [_writePending] 为真时用于后续写排队。
+  Future<void> _writeChain = Future.value();
+
+  /// 是否有写操作在途（串行链上存在未完成的写）。
+  var _writePending = false;
+
+  /// 在途写序号令牌：每次入队自增；只有最后一个完成时才清 [_writePending]，
+  /// 避免先完成的写误清状态、让后入队的写丢失排队。
+  int _writeSeq = 0;
+
+  /// 临时文件命名后缀：`.<safe>.json.tmp`，只有该规则内的残留会被清理。
+  static const String _tmpSuffix = '.json.tmp';
+
+  /// 目录临时残留是否已在首次访问时懒清理过。
+  var _tempCleaned = false;
+
   Future<Directory> _dir() async {
     if (_cached != null) return _cached!;
     final Directory dir;
@@ -29,9 +47,131 @@ class ProjectStore {
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
+    if (!_tempCleaned) {
+      _tempCleaned = true;
+      await _cleanupTempFiles(dir);
+    }
     _cached = dir;
     return dir;
   }
+
+  /// 清理上次异常退出留下的本规则临时文件；规则外文件一律不碰。
+  Future<void> _cleanupTempFiles(Directory dir) async {
+    await for (final e in dir.list()) {
+      if (e is! File) continue;
+      final name = e.path.split(Platform.pathSeparator).last;
+      // 只认 `._<safe>.json.tmp`：去掉 `._` 前缀与 `.json.tmp` 后缀后须非空。
+      if (!name.startsWith('._') || !name.endsWith(_tmpSuffix)) continue;
+      final inner = name.substring(2, name.length - _tmpSuffix.length);
+      if (inner.isEmpty) continue;
+      await _deleteQuietly(e);
+    }
+  }
+
+  /// 静默删除临时文件（删除失败不抛）。
+  Future<void> _deleteQuietly(File f) async {
+    try {
+      await f.delete();
+    } catch (_) {}
+  }
+
+  /// 把一次写操作排到串行链上；链上某次失败不污染后续写入。
+  ///
+  /// 空闲（无在途写）时直接执行 [op]，不额外经过一次 microtask 跳；
+  /// 有在途写时才排队到链尾。完成回调按在途令牌判断是否为最后一个，
+  /// 只有最后一个完成时才清 pending，并发入队仍然严格串行。
+  Future<T> _serialize<T>(Future<T> Function() op) {
+    final mySeq = ++_writeSeq;
+    final Future<T> run = _writePending
+        ? _writeChain.then<T>((_) => op())
+        : op();
+    _writePending = true;
+    _writeChain = run.then<void>(
+      (_) {},
+      onError: (_) {},
+    ).whenComplete(() {
+      if (mySeq == _writeSeq) _writePending = false;
+    });
+    return run;
+  }
+
+  /// 等待当前写入链全部排干（测试与「读盘前先排水」的生产路径都用）。
+  ///
+  /// 返回到链尾 Future：它完成时最后一次写的 `whenComplete` 已把
+  /// `_writePending` 复位，调用方可据此确认没有在途写。
+  ///
+  /// 生产侧也用它：页面 `dispose()` 里的落盘不能 await，紧接着重新进入同一页时
+  /// 若先读盘就会读到上一次写的旧值（AI 会话恢复曾因此读空）。读盘前先等这条链
+  /// 排干，比「读空就重试」的猜时间做法确定。
+  Future<void> flushPendingWrites() => _writeChain;
+
+  /// 测试注入：强制 rename 步骤失败。
+  @visibleForTesting
+  bool debugForceRenameFailure = false;
+
+  /// 原子写：同目录临时文件全量写入后，rename 覆盖目标。
+  ///
+  /// - 临时文件：`._<safe>.json.tmp`（与目标同目录、同卷）；
+  /// - rename 成功前目标文件不被触碰，写一半崩溃后目标仍是旧版本；
+  /// - rename 失败退化为直接覆盖写目标（既有非原子路径）并清理残留临时文件；
+  ///   兜底写成功则正常返回，兜底写也失败才上抛异常。
+  Future<void> _atomicWrite(String name, String content) async {
+    final dir = await _dir();
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final target = File('${dir.path}${Platform.pathSeparator}$safe.json');
+    final tmp = File('${dir.path}${Platform.pathSeparator}._$safe$_tmpSuffix');
+
+    try {
+      await writeTempForAtomic(tmp, content);
+    } catch (e) {
+      await _deleteQuietly(tmp);
+      rethrow;
+    }
+
+    try {
+      await renameForAtomic(tmp, target.path);
+    } catch (renameError) {
+      // rename 失败（Windows 真机未验）：退化为直接覆盖写目标，再清临时文件。
+      Object? fallbackError;
+      try {
+        await writeFallbackForAtomic(target, content);
+      } catch (e) {
+        fallbackError = e;
+      } finally {
+        await _deleteQuietly(tmp);
+      }
+      if (fallbackError != null) {
+        // 兜底覆盖写也失败：目标仍是旧档，把兜底这次的异常上抛，不隐瞒。
+        debugPrint(
+            'ProjectStore: atomic rename and fallback direct write both '
+            'failed for $safe.json: $fallbackError');
+        throw fallbackError;
+      }
+      // 兜底覆盖写成功：目标已是新档，仅留痕，正常返回，不把失败抛给上层。
+      debugPrint(
+          'ProjectStore: atomic rename failed for $safe.json, fell back to '
+          'direct write: $renameError');
+    }
+  }
+
+  /// 临时文件写入 seam（测试覆写可模拟写入中断）。
+  @visibleForTesting
+  Future<void> writeTempForAtomic(File tmp, String content) =>
+      tmp.writeAsString(content, flush: true);
+
+  /// rename 步骤 seam（测试覆写 / 配合 [debugForceRenameFailure] 模拟 rename 失败）。
+  @visibleForTesting
+  Future<void> renameForAtomic(File tmp, String targetPath) async {
+    if (debugForceRenameFailure) {
+      throw const FileSystemException('forced rename failure');
+    }
+    await tmp.rename(targetPath);
+  }
+
+  /// 兜底覆盖写 seam（测试覆写可模拟兜底写也失败）。
+  @visibleForTesting
+  Future<void> writeFallbackForAtomic(File target, String content) =>
+      target.writeAsString(content, flush: true);
 
   Future<File> _file(String name) async {
     final dir = await _dir();
@@ -39,10 +179,8 @@ class ProjectStore {
     return File('${dir.path}${Platform.pathSeparator}$safe.json');
   }
 
-  Future<void> save(String name, NodeGraph graph) async {
-    final f = await _file(name);
-    await f.writeAsString(jsonEncode(graph.toJson()));
-  }
+  Future<void> save(String name, NodeGraph graph) =>
+      _serialize(() => _atomicWrite(name, jsonEncode(graph.toJson())));
 
   /// 读取工程文件。
   ///
@@ -84,6 +222,7 @@ class ProjectStore {
   // ------------------------------------------------------------- 项目管理
 
   static const String _metaFileName = '__projects.json';
+  static const String _metaStem = '__projects';
 
   Future<File> _projectsMetaFile() async {
     final dir = await _dir();
@@ -104,8 +243,8 @@ class ProjectStore {
 
   Future<void> _writeProjectMeta(Map<String, dynamic> meta) async {
     try {
-      final f = await _projectsMetaFile();
-      await f.writeAsString(jsonEncode(meta));
+      await _serialize(
+          () => _atomicWrite(_metaStem, jsonEncode(meta)));
     } catch (_) {
       // 元数据写失败不影响工程本身的读写
     }
@@ -320,11 +459,13 @@ class ProjectStore {
   }
 
   Future<void> saveSetting(String key, String value) async {
-    final map = await _readSettings();
-    map[key] = value;
     try {
-      final f = await _settingsFile();
-      await f.writeAsString(jsonEncode(map));
+      // 读-改-写整体进链：并发调用时按调用顺序排队，后写者不被先读到的旧值覆盖。
+      await _serialize(() async {
+        final map = await _readSettings();
+        map[key] = value;
+        await _atomicWrite('__settings', jsonEncode(map));
+      });
     } catch (_) {
       // 写设置失败不影响主流程
     }

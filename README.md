@@ -21,7 +21,7 @@ Flutter 可视化节点编程编辑器：在画布上拖拽节点、连线，实
 - Cross-platform: **Android** (APK) and **Windows** (portable x64) — downloads on the [Releases](https://github.com/ONGIKAN/lua-node-studio/releases) page
 - **Project manager as the home screen**: built-in samples, your own projects, new / import / rename / duplicate / delete — saved projects and imported JSON show up in one list
 - **AI assistant (optional)**: plug in your own OpenAI-compatible API (base URL / API key / model); describe the program in chat and the app asks the model for a node graph, validates it and opens it on the canvas — API keys stay on your device
-- Flutter / Dart, Material 3, 155 unit + golden tests
+- Flutter / Dart, Material 3, 162 unit + golden tests
 - **Bilingual UI**: switch between 中文 and English in the top-bar menu (`⋮`); the choice is remembered between launches
 - Licensed under the **MIT + NO CLAUDE License (MITNC-1.0)**
 
